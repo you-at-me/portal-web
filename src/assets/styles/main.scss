@@ -1,23 +1,40 @@
 // ============================================================
 // 全局样式：主题变量 / 基础重置 / 可访问性 / 响应式工具
-// 主色：招聘平台蓝 #2563EB（方案 附录C）
+// 主题：「火土」暖色系 —— 火焰橙红主色 + 大地棕黄辅助色
+// 主色 #C2410C 在白底上对比度约 4.9:1（WCAG AA 达标）
 // ============================================================
 
 :root {
-  --primary: #2563eb;
-  --primary-dark: #1d4ed8;
-  --primary-light: #eff6ff;
-  --text-primary: #1f2937;
-  --text-secondary: #6b7280;
-  --text-tertiary: #9ca3af;
-  --border-color: #e5e7eb;
-  --bg-page: #f5f7fa;
+  // 火色（主色系）
+  --fire-400: #e8590c;
+  --fire-500: #c2410c;
+  --fire-600: #9a3412;
+  --fire-700: #7c2d12;
+
+  // 土色（辅助色系）
+  --earth-500: #92400e;
+  --earth-400: #a16207;
+  --sand-200: #eae1d3;
+  --sand-100: #f5efe4;
+  --sand-50: #faf6ef;
+
+  // 语义别名：全局主色指向火色，暖沙中性色替代冷灰背景
+  --primary: var(--fire-500);
+  --primary-dark: var(--fire-600);
+  --primary-light: #fdf0e3;
+  --text-primary: #2b241c;
+  --text-secondary: #6e6355;
+  --text-tertiary: #a39481;
+  --border-color: var(--sand-200);
+  --bg-page: var(--sand-50);
   --bg-card: #ffffff;
+  --bg-header: #fffcf7;
   --danger: #dc2626;
   --warning: #d97706;
   --success: #16a34a;
 
   // 五类信息辅助色（方案 附录C：事业编-蓝 / 国央企-红 / 公考-金 / 私企-绿 / 外企-紫）
+  // 仅用于信息类型标签等语义场景，不参与头部导航 / Logo / 主视觉配色
   --type-institution: #2563eb;
   --type-state_owned: #dc2626;
   --type-civil_exam: #d97706;
@@ -28,17 +45,17 @@
   --container-max: 1200px;
   --radius-md: 8px;
   --radius-lg: 12px;
-  --shadow-sm: 0 1px 3px rgb(0 0 0 / 0.06);
-  --shadow-md: 0 4px 12px rgb(0 0 0 / 0.08);
+  --shadow-sm: 0 1px 3px rgb(64 40 16 / 0.07);
+  --shadow-md: 0 4px 12px rgb(64 40 16 / 0.1);
 
-  // Element Plus 主题定制
-  --el-color-primary: #2563eb;
-  --el-color-primary-light-3: #6289f0;
-  --el-color-primary-light-5: #93b0f5;
-  --el-color-primary-light-7: #c4d4f9;
-  --el-color-primary-light-8: #dae3fb;
-  --el-color-primary-light-9: #eff6ff;
-  --el-color-primary-dark-2: #1d4ed8;
+  // Element Plus 主题定制（跟随火色主色）
+  --el-color-primary: #c2410c;
+  --el-color-primary-light-3: #d6714a;
+  --el-color-primary-light-5: #e29a7e;
+  --el-color-primary-light-7: #f0c4af;
+  --el-color-primary-light-8: #f5dac8;
+  --el-color-primary-light-9: #fdf0e3;
+  --el-color-primary-dark-2: #9a3412;
   --el-border-radius-base: 6px;
 }
 
@@ -48,6 +65,7 @@
 
 html {
   -webkit-text-size-adjust: 100%;
+  scroll-behavior: smooth;
 }
 
 body {
@@ -183,7 +201,7 @@ ul {
   z-index: 3000;
   height: 2px;
   overflow: hidden;
-  background: linear-gradient(90deg, var(--primary), #60a5fa);
+  background: linear-gradient(90deg, var(--fire-400), var(--earth-400));
   animation: route-progress 0.8s ease-in-out infinite;
 }
 

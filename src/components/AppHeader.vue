@@ -1,8 +1,9 @@
 <script setup lang="ts">
-/** 页头：导航 / 紧凑搜索 / 通知铃铛（未读角标）/ 用户菜单 / 移动端抽屉菜单 */
-import { computed, onMounted, ref, watch } from 'vue'
+/** 页头：火土主题 / 导航 / 紧凑搜索 / 通知铃铛（未读角标）/ 用户菜单 / 移动端抽屉菜单 */
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Bell, User, SwitchButton, Star, Setting, Message } from '@element-plus/icons-vue'
+import AppLogo from './AppLogo.vue'
 import SearchBar from './SearchBar.vue'
 import { useUserStore } from '@/stores/user'
 import { useDictStore } from '@/stores/dict'
@@ -13,10 +14,22 @@ const userStore = useUserStore()
 const dictStore = useDictStore()
 
 const mobileMenuOpen = ref(false)
+// 滚动感知：滚过顶栏后加深阴影，增强层叠层次
+const scrolled = ref(false)
 
-// 预热地区树：列表卡片需要解析地区名称
+function onScroll() {
+  scrolled.value = window.scrollY > 8
+}
+
 onMounted(() => {
+  window.addEventListener('scroll', onScroll, { passive: true })
+  onScroll()
+  // 预热地区树：列表卡片需要解析地区名称
   void dictStore.ensureRegionTree()
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('scroll', onScroll)
 })
 
 const navItems = [
@@ -49,15 +62,10 @@ async function handleLogout() {
 </script>
 
 <template>
-  <header class="app-header">
+  <header class="app-header" :class="{ 'is-scrolled': scrolled }">
     <div class="container app-header__inner">
       <RouterLink to="/" class="app-header__logo" aria-label="招聘信息聚合平台 首页">
-        <svg class="app-header__logo-icon" viewBox="0 0 32 32" aria-hidden="true">
-          <rect x="2" y="2" width="28" height="28" rx="6" fill="#2563EB" />
-          <path d="M9 20V12a1 1 0 0 1 1-1h4.5a3.5 3.5 0 0 1 0 7H11.5" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" />
-          <path d="M17 21l4-10 4 10" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
-          <path d="M18.6 17.5h4.8" stroke="#fff" stroke-width="2.2" stroke-linecap="round" />
-        </svg>
+        <AppLogo :size="32" />
         <span class="app-header__logo-text">招聘聚合平台</span>
       </RouterLink>
 
@@ -163,9 +171,14 @@ async function handleLogout() {
   position: sticky;
   top: 0;
   z-index: 1000;
-  background: var(--bg-card);
+  background: var(--bg-header);
   border-bottom: 1px solid var(--border-color);
   box-shadow: var(--shadow-sm);
+  transition: box-shadow 0.2s;
+}
+
+.app-header.is-scrolled {
+  box-shadow: 0 4px 16px rgb(64 40 16 / 0.12);
 }
 
 .app-header__inner {
@@ -182,16 +195,23 @@ async function handleLogout() {
   flex-shrink: 0;
 }
 
-.app-header__logo-icon {
-  width: 32px;
-  height: 32px;
-}
-
 .app-header__logo-text {
   font-size: 18px;
   font-weight: 700;
-  color: var(--text-primary);
   white-space: nowrap;
+  /* 火土渐变文字 */
+  background: linear-gradient(120deg, var(--fire-500) 20%, var(--earth-500) 90%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* background-clip: text 降级 */
+@supports not ((-webkit-background-clip: text) or (background-clip: text)) {
+  .app-header__logo-text {
+    background: none;
+    color: var(--fire-600);
+  }
 }
 
 .app-header__nav {
@@ -213,11 +233,15 @@ async function handleLogout() {
   transition: color 0.2s, background 0.2s;
 }
 
-.app-header__nav a:hover,
+.app-header__nav a:hover {
+  color: var(--fire-600);
+  background: var(--sand-100);
+}
+
 .app-header__nav a.is-active {
-  color: var(--primary);
+  color: var(--fire-500);
   background: var(--primary-light);
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .app-header__search {
@@ -242,7 +266,7 @@ async function handleLogout() {
 }
 
 .app-header__icon-btn:hover {
-  color: var(--primary);
+  color: var(--fire-500);
 }
 
 .app-header__user {
@@ -259,7 +283,7 @@ async function handleLogout() {
 }
 
 .app-header__user:hover {
-  background: var(--primary-light);
+  background: var(--sand-100);
 }
 
 .app-header__username {
@@ -296,7 +320,7 @@ async function handleLogout() {
 .app-header__mobile {
   display: none;
   border-top: 1px solid var(--border-color);
-  background: var(--bg-card);
+  background: var(--bg-header);
   padding: 8px 16px 12px;
 }
 
@@ -309,11 +333,11 @@ async function handleLogout() {
 }
 
 .app-header__mobile a:hover {
-  background: var(--primary-light);
-  color: var(--primary);
+  background: var(--sand-100);
+  color: var(--fire-600);
 }
 
-/* 基础响应式：≥768px 栅格折叠（方案 附录C） */
+/* 基础响应式：≥768px 栅格折叠 */
 @media (max-width: 991px) {
   .app-header__search {
     display: none;

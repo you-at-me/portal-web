@@ -113,12 +113,41 @@ function listLink(type: string) {
 
 <style scoped>
 .hero {
-  background: linear-gradient(135deg, #2563eb 0%, #1e40af 100%);
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg, var(--fire-400) 0%, var(--fire-500) 38%, var(--earth-500) 78%, var(--fire-700) 100%);
   color: #fff;
   padding: 56px 0 48px;
 }
 
+/* 装饰性光斑：右上暖光 + 左下暗色土斑，增强层次（纯装饰，不参与交互） */
+.hero::before,
+.hero::after {
+  content: '';
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.hero::before {
+  top: -120px;
+  right: -80px;
+  width: 360px;
+  height: 360px;
+  background: radial-gradient(circle, rgb(255 244 230 / 0.18) 0%, rgb(255 244 230 / 0) 70%);
+}
+
+.hero::after {
+  bottom: -140px;
+  left: -60px;
+  width: 320px;
+  height: 320px;
+  background: radial-gradient(circle, rgb(124 45 18 / 0.35) 0%, rgb(124 45 18 / 0) 70%);
+}
+
 .hero__inner {
+  position: relative;
+  z-index: 1;
   text-align: center;
   max-width: 720px;
 }
@@ -127,12 +156,13 @@ function listLink(type: string) {
   font-size: 32px;
   font-weight: 700;
   letter-spacing: 2px;
+  text-shadow: 0 2px 8px rgb(64 40 16 / 0.25);
 }
 
 .hero__subtitle {
   margin: 12px 0 28px;
   font-size: 15px;
-  opacity: 0.85;
+  color: rgb(255 246 238 / 0.94);
 }
 
 .hero__search {
@@ -149,7 +179,7 @@ function listLink(type: string) {
 }
 
 .hero__keywords a {
-  color: #dbeafe;
+  color: rgb(255 244 230 / 0.92);
   font-size: 13px;
   padding: 2px 6px;
 }
@@ -179,6 +209,7 @@ function listLink(type: string) {
   height: 100%;
   padding: 16px 24px;
   background: var(--primary-light);
+  border-left: 3px solid var(--fire-400);
   border-radius: var(--radius-md);
 }
 
@@ -194,6 +225,7 @@ function listLink(type: string) {
   margin: 0;
   display: -webkit-box;
   -webkit-line-clamp: 2;
+  line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
