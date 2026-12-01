@@ -76,6 +76,8 @@ async function fetchList() {
         infoType: filters.infoType || undefined,
         keyword: filters.keyword || undefined,
         provinceId: filters.provinceId || undefined,
+        cityId: filters.cityId || undefined,
+        districtId: filters.districtId || undefined,
         pageNo: pageNo.value > 1 ? pageNo.value : undefined,
       },
     })
@@ -259,22 +261,46 @@ const activeMobileFilter = ref(false)
 }
 
 .list-filter__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   font-size: 15px;
   font-weight: 600;
-  margin-bottom: 12px;
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.list-filter__title::before {
+  content: '';
+  width: 4px;
+  height: 16px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, var(--fire-400), var(--earth-500));
 }
 
 .list-filter__group {
   border: none;
   padding: 0;
-  margin: 0 0 16px;
+  margin: 0 0 18px;
 }
 
 .list-filter__group legend {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   font-size: 13px;
   color: var(--text-secondary);
   padding: 0;
   margin-bottom: 8px;
+}
+
+.list-filter__group legend::before {
+  content: '';
+  width: 3px;
+  height: 11px;
+  border-radius: 2px;
+  background: var(--fire-400);
 }
 
 .list-filter__date,
@@ -282,8 +308,23 @@ const activeMobileFilter = ref(false)
   width: 100%;
 }
 
+/* 修复：日期区间选择器默认固定宽度（350px）超出 280px 侧栏导致错位/溢出 */
+.list-filter__group :deep(.el-date-editor--daterange),
+.list-filter__group :deep(.el-date-editor--monthrange) {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.list-filter__group :deep(.el-date-editor .el-range-input) {
+  width: 38%;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
 .list-filter__reset {
   width: 100%;
+  margin-top: 4px;
 }
 
 .list-main__toolbar {
@@ -319,6 +360,12 @@ const activeMobileFilter = ref(false)
 @media (min-width: 992px) {
   .list-layout {
     grid-template-columns: 280px 1fr;
+  }
+
+  /* 桌面端筛选栏随页面滚动固定在视口内 */
+  .list-filter {
+    position: sticky;
+    top: calc(var(--header-height) + 16px);
   }
 }
 

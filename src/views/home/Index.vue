@@ -1,19 +1,25 @@
 <script setup lang="ts">
-/** 首页：全局搜索 + 轮播公告 + 五类入口卡片 + 热门地区 + 各类最新列表（方案 6.2） */
-import { onMounted, ref } from 'vue'
+/** 首页：全局搜索 + 轮播公告 + 五类入口卡片 + 热门城市/全部省份 + 各类最新列表（方案 6.2） */
+import { computed, onMounted, ref } from 'vue'
 import { ArrowRight } from '@element-plus/icons-vue'
 import SearchBar from '@/components/SearchBar.vue'
 import InfoCard from '@/components/InfoCard.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import { portalApi } from '@/api/portal'
+import { useDictStore } from '@/stores/dict'
 import { INFO_TYPES } from '@/utils/infoTypes'
 import type { HomeData } from '@/types/api'
 
+const dictStore = useDictStore()
 const homeData = ref<HomeData | null>(null)
 const loading = ref(true)
 const loadError = ref('')
 
+// 全部省份（地区树由页头预热，此处兜底确保加载）
+const provinces = computed(() => dictStore.regionTree)
+
 onMounted(async () => {
+  void dictStore.ensureRegionTree()
   try {
     homeData.value = await portalApi.getHome()
   } catch (err) {
@@ -77,14 +83,24 @@ function listLink(type: string) {
           </div>
         </section>
 
-        <!-- 热门地区 -->
-        <section v-if="homeData?.hotRegions.length" class="panel home-regions" aria-labelledby="regions-title">
-          <h2 id="regions-title" class="section-title">热门地区</h2>
-          <ul class="home-regions__list">
-            <li v-for="region in homeData.hotRegions" :key="region.provinceId">
-              <RouterLink :to="{ path: '/list', query: { provinceId: region.provinceId } }">
-                {{ region.name.replace(/[省市]$/, '') }}
-                <span class="home-regions__count">{{ region.count }}</span>
+        <!-- 热门城市 + 全部省份 -->
+        <section class="panel home-regions" aria-labelledby="regions-title">
+          <h2 id="regions-title" class="section-title">热门城市</h2>
+          <ul v-if="homeData?.hotCities.length" class="home-regions__list">
+            <li v-for="city in homeData.hotCities" :key="city.cityId">
+              <RouterLink :to="{ path: '/list', query: { cityId: city.cityId } }">
+                {{ city.name.replace(/市$/, '') }}
+                <span class="home-regions__count">{{ city.count }}</span>
+              </RouterLink>
+            </li>
+          </ul>
+          <p v-else class="home-regions__empty">暂无热门城市数据</p>
+
+          <h2 class="section-title home-regions__sub">全部省份</h2>
+          <ul class="home-regions__list home-regions__list--compact" aria-label="全部省份">
+            <li v-for="province in provinces" :key="province.id">
+              <RouterLink :to="{ path: '/list', query: { provinceId: province.id } }">
+                {{ province.name.replace(/[省市]$/, '') }}
               </RouterLink>
             </li>
           </ul>
@@ -299,6 +315,36 @@ function listLink(type: string) {
 .home-regions__count {
   font-size: 12px;
   color: var(--text-tertiary);
+}
+
+.home-regions__empty {
+  color: var(--text-tertiary);
+  font-size: 13px;
+  margin: 0;
+}
+
+.home-regions__sub {
+  font-size: 15px;
+  margin: 18px 0 10px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--border-color);
+}
+
+/* 全部省份：更紧凑的弱化样式 */
+.home-regions__list--compact {
+  gap: 6px 8px;
+}
+
+.home-regions__list--compact a {
+  padding: 3px 10px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  background: transparent;
+  border: 1px solid var(--border-color);
+}
+
+.home-regions__list--compact a:hover {
+  border-color: var(--fire-400);
 }
 
 .home-latest {

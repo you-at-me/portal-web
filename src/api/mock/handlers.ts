@@ -14,6 +14,7 @@ import {
   currentUserId,
   createUser,
   dictItems,
+  findRegion,
   findUserByAccount,
   getFavorites,
   getNotifications,
@@ -91,17 +92,25 @@ function handleHome() {
     types.map((t) => [t, recruitmentInfos.filter((i) => i.infoType === t).slice(0, 6)]),
   ) as Record<(typeof types)[number], RecruitmentInfo[]>
 
-  const hotRegions = regionTree
-    .map((province) => ({
-      provinceId: province.id,
-      name: province.name,
-      count: recruitmentInfos.filter((i) => i.provinceId === province.id).length,
-    }))
-    .filter((r) => r.count > 0)
+  // 热门城市：按城市聚合信息量，取 TOP 8
+  const cityMap = new Map<number, { cityId: number; provinceId: number; name: string; count: number }>()
+  for (const info of recruitmentInfos) {
+    if (!info.cityId) continue
+    const entry = cityMap.get(info.cityId) ?? {
+      cityId: info.cityId,
+      provinceId: info.provinceId ?? 0,
+      name: '',
+      count: 0,
+    }
+    entry.count += 1
+    cityMap.set(info.cityId, entry)
+  }
+  const hotCities = [...cityMap.values()]
+    .map((city) => ({ ...city, name: findRegion(city.cityId)?.name ?? `城市${city.cityId}` }))
     .sort((a, b) => b.count - a.count)
     .slice(0, 8)
 
-  return ok({ announcements, latest, hotRegions, hotKeywords })
+  return ok({ announcements, latest, hotCities, hotKeywords })
 }
 
 // ---------------- 信息列表（筛选 + 排序 + 分页） ----------------

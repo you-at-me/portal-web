@@ -103,11 +103,13 @@ export interface HomeData {
   announcements: Announcement[]
   /** 最新 N 条（按类型） */
   latest: Record<InfoType, RecruitmentInfo[]>
-  hotRegions: HotRegion[]
+  /** 热门城市（按信息量排序） */
+  hotCities: HotCity[]
   hotKeywords: string[]
 }
 
-export interface HotRegion {
+export interface HotCity {
+  cityId: number
   provinceId: number
   name: string
   count: number
