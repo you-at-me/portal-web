@@ -1,0 +1,8 @@
+# 目标浏览器：覆盖近 4 个大版本的主流浏览器，含企业环境常见的旧版 Edge/Safari
+# Vite/esbuild 与 PostCSS 据此做转译与降级
+Chrome >= 87
+Firefox >= 78
+Safari >= 13
+Edge >= 88
+iOS >= 13
+not dead

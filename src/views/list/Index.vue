@@ -1,0 +1,349 @@
+<script setup lang="ts">
+/** 列表页：类型 Tab + 地区联动 + 时间区间 + 学历 + 关键词 + 排序 + 分页（方案 6.2） */
+import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { Refresh } from '@element-plus/icons-vue'
+import InfoCard from '@/components/InfoCard.vue'
+import EmptyState from '@/components/EmptyState.vue'
+import RegionCascader from '@/components/RegionCascader.vue'
+import { portalApi } from '@/api/portal'
+import { useDict } from '@/composables/useDict'
+import { INFO_TYPES } from '@/utils/infoTypes'
+import type { InfoQuery, PageResult, RecruitmentInfo } from '@/types/api'
+
+const route = useRoute()
+const router = useRouter()
+const { items: educationOptions } = useDict('education')
+
+const loading = ref(true)
+const loadError = ref('')
+const pageData = ref<PageResult<RecruitmentInfo>>({ list: [], total: 0, pageNo: 1, pageSize: 10 })
+
+// 筛选状态（与 URL query 双向同步，支持分享/回退）
+const filters = reactive({
+  infoType: (route.query.infoType as string) || '',
+  keyword: (route.query.keyword as string) || '',
+  provinceId: route.query.provinceId ? Number(route.query.provinceId) : null,
+  cityId: route.query.cityId ? Number(route.query.cityId) : null,
+  districtId: route.query.districtId ? Number(route.query.districtId) : null,
+  education: '',
+  publishRange: [] as string[],
+  deadlineRange: [] as string[],
+  sort: 'newest',
+})
+
+const pageNo = ref(Number(route.query.pageNo) || 1)
+const pageSize = ref(10)
+
+const regionModel = computed({
+  get: () => ({ provinceId: filters.provinceId, cityId: filters.cityId, districtId: filters.districtId }),
+  set: (val) => {
+    filters.provinceId = val.provinceId ?? null
+    filters.cityId = val.cityId ?? null
+    filters.districtId = val.districtId ?? null
+  },
+})
+
+const sortOptions = [
+  { value: 'newest', label: '最新发布' },
+  { value: 'hottest', label: '最热浏览' },
+  { value: 'deadline', label: '即将截止' },
+]
+
+async function fetchList() {
+  loading.value = true
+  loadError.value = ''
+  try {
+    const query: InfoQuery = {
+      infoType: filters.infoType as InfoQuery['infoType'],
+      provinceId: filters.provinceId,
+      cityId: filters.cityId,
+      districtId: filters.districtId,
+      education: filters.education || undefined,
+      keyword: filters.keyword || undefined,
+      publishStart: filters.publishRange[0],
+      publishEnd: filters.publishRange[1],
+      deadlineStart: filters.deadlineRange[0],
+      deadlineEnd: filters.deadlineRange[1],
+      sort: filters.sort as InfoQuery['sort'],
+      pageNo: pageNo.value,
+      pageSize: pageSize.value,
+    }
+    pageData.value = await portalApi.getInfos(query)
+    // 同步 URL（可分享、可回退）
+    router.replace({
+      query: {
+        infoType: filters.infoType || undefined,
+        keyword: filters.keyword || undefined,
+        provinceId: filters.provinceId || undefined,
+        pageNo: pageNo.value > 1 ? pageNo.value : undefined,
+      },
+    })
+  } catch (err) {
+    loadError.value = err instanceof Error ? err.message : '列表加载失败，请稍后重试'
+  } finally {
+    loading.value = false
+  }
+}
+
+function resetFilters() {
+  filters.infoType = ''
+  filters.keyword = ''
+  filters.education = ''
+  filters.publishRange = []
+  filters.deadlineRange = []
+  filters.sort = 'newest'
+  filters.provinceId = null
+  filters.cityId = null
+  filters.districtId = null
+  pageNo.value = 1
+}
+
+// 任一筛选变化 → 重置到第一页并重新查询
+watch(
+  () => [
+    filters.infoType,
+    filters.keyword,
+    filters.education,
+    filters.provinceId,
+    filters.cityId,
+    filters.districtId,
+    filters.publishRange,
+    filters.deadlineRange,
+    filters.sort,
+  ],
+  () => {
+    pageNo.value = 1
+    void fetchList()
+  },
+)
+
+watch(pageNo, () => void fetchList())
+watch(pageSize, () => {
+  pageNo.value = 1
+  void fetchList()
+})
+
+onMounted(fetchList)
+
+const activeMobileFilter = ref(false)
+</script>
+
+<template>
+  <div class="page container">
+    <h1 class="page-title">招聘信息列表</h1>
+
+    <!-- 类型 Tab -->
+    <el-tabs v-model="filters.infoType" class="list-tabs">
+      <el-tab-pane label="全部" name="" />
+      <el-tab-pane v-for="t in INFO_TYPES" :key="t.value" :label="t.label" :name="t.value" />
+    </el-tabs>
+
+    <div class="list-layout">
+      <!-- 筛选侧栏（PC）/ 折叠面板（移动端） -->
+      <aside class="list-filter panel" :class="{ 'is-open': activeMobileFilter }" aria-label="筛选条件">
+        <h2 class="list-filter__title">筛选条件</h2>
+
+        <fieldset class="list-filter__group">
+          <legend>关键词</legend>
+          <el-input
+            v-model="filters.keyword"
+            placeholder="标题/单位/岗位关键词"
+            clearable
+            aria-label="关键词搜索"
+          />
+        </fieldset>
+
+        <fieldset class="list-filter__group">
+          <legend>地区</legend>
+          <RegionCascader v-model="regionModel" />
+        </fieldset>
+
+        <fieldset class="list-filter__group">
+          <legend>发布时间</legend>
+          <el-date-picker
+            v-model="filters.publishRange"
+            type="daterange"
+            range-separator="至"
+            start-placeholder="开始日期"
+            end-placeholder="结束日期"
+            value-format="YYYY-MM-DD"
+            class="list-filter__date"
+            aria-label="发布时间区间"
+          />
+        </fieldset>
+
+        <fieldset class="list-filter__group">
+          <legend>报名截止时间</legend>
+          <el-date-picker
+            v-model="filters.deadlineRange"
+            type="daterange"
+            range-separator="至"
+            start-placeholder="开始日期"
+            end-placeholder="结束日期"
+            value-format="YYYY-MM-DD"
+            class="list-filter__date"
+            aria-label="报名截止时间区间"
+          />
+        </fieldset>
+
+        <fieldset class="list-filter__group">
+          <legend>学历要求</legend>
+          <el-select v-model="filters.education" placeholder="全部学历" clearable class="list-filter__select" aria-label="学历要求">
+            <el-option v-for="item in educationOptions" :key="item.itemValue" :label="item.itemLabel" :value="item.itemValue" />
+          </el-select>
+        </fieldset>
+
+        <el-button type="primary" plain class="list-filter__reset" :icon="Refresh" @click="resetFilters">重置筛选</el-button>
+      </aside>
+
+      <!-- 列表主体 -->
+      <div class="list-main">
+        <div class="list-main__toolbar">
+          <el-radio-group v-model="filters.sort" aria-label="排序方式">
+            <el-radio-button v-for="opt in sortOptions" :key="opt.value" :value="opt.value">
+              {{ opt.label }}
+            </el-radio-button>
+          </el-radio-group>
+          <el-button
+            class="list-main__filter-toggle"
+            type="primary"
+            plain
+            @click="activeMobileFilter = !activeMobileFilter"
+            :aria-expanded="activeMobileFilter"
+          >
+            {{ activeMobileFilter ? '收起筛选' : '展开筛选' }}
+          </el-button>
+        </div>
+
+        <p class="list-main__summary" role="status" aria-live="polite">
+          共 <strong>{{ pageData.total }}</strong> 条信息
+        </p>
+
+        <div v-if="loadError" role="alert">
+          <EmptyState :text="loadError" />
+        </div>
+
+        <div v-else v-loading="loading" class="list-main__cards" :class="{ 'is-loading': loading }">
+          <template v-if="pageData.list.length">
+            <InfoCard v-for="info in pageData.list" :key="info.id" :info="info" />
+            <el-pagination
+              v-model:current-page="pageNo"
+              v-model:page-size="pageSize"
+              :total="pageData.total"
+              :page-sizes="[10, 20, 50]"
+              layout="total, prev, pager, next, sizes"
+              class="list-main__pagination"
+              aria-label="分页"
+            />
+          </template>
+          <EmptyState v-else-if="!loading" text="没有符合条件的招聘信息，请调整筛选条件">
+            <el-button type="primary" link @click="resetFilters">重置筛选条件</el-button>
+          </EmptyState>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.list-tabs {
+  margin-bottom: 16px;
+}
+
+.list-layout {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 20px;
+  align-items: start;
+}
+
+.list-filter__title {
+  font-size: 15px;
+  font-weight: 600;
+  margin-bottom: 12px;
+}
+
+.list-filter__group {
+  border: none;
+  padding: 0;
+  margin: 0 0 16px;
+}
+
+.list-filter__group legend {
+  font-size: 13px;
+  color: var(--text-secondary);
+  padding: 0;
+  margin-bottom: 8px;
+}
+
+.list-filter__date,
+.list-filter__select {
+  width: 100%;
+}
+
+.list-filter__reset {
+  width: 100%;
+}
+
+.list-main__toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+  gap: 12px;
+}
+
+.list-main__filter-toggle {
+  display: none;
+}
+
+.list-main__summary {
+  color: var(--text-secondary);
+  font-size: 13px;
+  margin: 0 0 12px;
+}
+
+.list-main__cards {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 200px;
+}
+
+.list-main__pagination {
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+
+@media (min-width: 992px) {
+  .list-layout {
+    grid-template-columns: 280px 1fr;
+  }
+}
+
+@media (max-width: 991px) {
+  .list-filter {
+    display: none;
+  }
+
+  .list-filter.is-open {
+    display: block;
+  }
+
+  .list-main__filter-toggle {
+    display: inline-flex;
+  }
+}
+
+@media (max-width: 575px) {
+  .list-main__toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .list-main__pagination {
+    justify-content: center;
+  }
+}
+</style>

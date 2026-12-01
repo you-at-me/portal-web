@@ -1,0 +1,212 @@
+// ============================================================
+// 全局样式：主题变量 / 基础重置 / 可访问性 / 响应式工具
+// 主色：招聘平台蓝 #2563EB（方案 附录C）
+// ============================================================
+
+:root {
+  --primary: #2563eb;
+  --primary-dark: #1d4ed8;
+  --primary-light: #eff6ff;
+  --text-primary: #1f2937;
+  --text-secondary: #6b7280;
+  --text-tertiary: #9ca3af;
+  --border-color: #e5e7eb;
+  --bg-page: #f5f7fa;
+  --bg-card: #ffffff;
+  --danger: #dc2626;
+  --warning: #d97706;
+  --success: #16a34a;
+
+  // 五类信息辅助色（方案 附录C：事业编-蓝 / 国央企-红 / 公考-金 / 私企-绿 / 外企-紫）
+  --type-institution: #2563eb;
+  --type-state_owned: #dc2626;
+  --type-civil_exam: #d97706;
+  --type-private: #16a34a;
+  --type-foreign: #7c3aed;
+
+  --header-height: 64px;
+  --container-max: 1200px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --shadow-sm: 0 1px 3px rgb(0 0 0 / 0.06);
+  --shadow-md: 0 4px 12px rgb(0 0 0 / 0.08);
+
+  // Element Plus 主题定制
+  --el-color-primary: #2563eb;
+  --el-color-primary-light-3: #6289f0;
+  --el-color-primary-light-5: #93b0f5;
+  --el-color-primary-light-7: #c4d4f9;
+  --el-color-primary-light-8: #dae3fb;
+  --el-color-primary-light-9: #eff6ff;
+  --el-color-primary-dark-2: #1d4ed8;
+  --el-border-radius-base: 6px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: 'PingFang SC', 'Microsoft YaHei', 'Helvetica Neue', Arial, sans-serif;
+  color: var(--text-primary);
+  background: var(--bg-page);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+h1, h2, h3, h4 {
+  margin: 0;
+  line-height: 1.4;
+}
+
+a {
+  color: var(--primary);
+  text-decoration: none;
+
+  &:hover {
+    color: var(--primary-dark);
+  }
+}
+
+img {
+  max-width: 100%;
+  display: block;
+}
+
+ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+// ---------- 可访问性 ----------
+
+// 键盘导航可见焦点（WCAG 2.4.7）
+:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+// 跳转主内容链接（WCAG 2.4.1）
+.skip-link {
+  position: absolute;
+  top: -48px;
+  left: 8px;
+  z-index: 2000;
+  padding: 8px 16px;
+  background: var(--primary);
+  color: #fff;
+  border-radius: 0 0 var(--radius-md) var(--radius-md);
+  transition: top 0.2s;
+
+  &:focus {
+    top: 0;
+    color: #fff;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+// ---------- 布局工具 ----------
+
+.container {
+  max-width: var(--container-max);
+  margin: 0 auto;
+  padding: 0 16px;
+}
+
+.page {
+  min-height: calc(100vh - var(--header-height) - 120px);
+  padding: 24px 0 48px;
+}
+
+.page-title {
+  font-size: 22px;
+  font-weight: 600;
+  margin-bottom: 20px;
+}
+
+// ---------- 通用卡片 ----------
+
+.panel {
+  background: var(--bg-card);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  padding: 20px;
+}
+
+// ---------- 公告富文本（详情页 v-html 区域） ----------
+
+.article-content {
+  h2 {
+    font-size: 17px;
+    margin: 20px 0 10px;
+    padding-left: 10px;
+    border-left: 4px solid var(--primary);
+  }
+
+  p {
+    margin: 8px 0;
+  }
+
+  ul {
+    list-style: disc;
+    padding-left: 24px;
+    margin: 8px 0;
+  }
+
+  li {
+    margin: 4px 0;
+  }
+}
+
+// ---------- 路由切换 loading ----------
+
+.route-loading {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 3000;
+  height: 2px;
+  overflow: hidden;
+  background: linear-gradient(90deg, var(--primary), #60a5fa);
+  animation: route-progress 0.8s ease-in-out infinite;
+}
+
+.route-loading__text {
+  position: absolute;
+  left: -9999px;
+}
+
+@keyframes route-progress {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
+}
+
+// ---------- 屏幕阅读器专用 ----------
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
