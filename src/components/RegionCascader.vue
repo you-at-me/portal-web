@@ -1,7 +1,9 @@
 <script setup lang="ts">
-/** 省市区三级联动（共享组件，供列表筛选与订阅偏好使用） */
+/** 省市区三级联动（共享组件，供列表筛选与订阅偏好使用）
+ *  数据源为前端固定行政区划（src/data/regions.ts），免请求、下拉秒开
+ */
 import { computed, ref, watch } from 'vue'
-import { useRegionTree } from '@/composables/useDict'
+import { REGION_TREE } from '@/data/regions'
 import type { RegionNode } from '@/types/api'
 
 const model = defineModel<{
@@ -10,11 +12,9 @@ const model = defineModel<{
   districtId?: number | null
 }>({ default: () => ({ provinceId: null, cityId: null, districtId: null }) })
 
-const { tree, loading } = useRegionTree()
-
 const uid = `region-${Math.random().toString(36).slice(2, 8)}`
 
-const provinces = computed<RegionNode[]>(() => tree.value)
+const provinces = computed<RegionNode[]>(() => REGION_TREE)
 const cities = computed<RegionNode[]>(() => {
   const province = provinces.value.find((p) => p.id === model.value.provinceId)
   return province?.children ?? []
@@ -64,7 +64,6 @@ defineExpose({ clear })
         placeholder="如：广东省、北京市"
         clearable
         filterable
-        :loading="loading"
         class="region-cascader__select"
       >
         <el-option v-for="p in provinces" :key="p.id" :label="p.name" :value="p.id" />

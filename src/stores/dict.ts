@@ -1,6 +1,7 @@
 /** 字典/地区 store：进程内缓存（对应后端 Redis 缓存语义） */
 import { defineStore } from 'pinia'
 import { portalApi } from '@/api/portal'
+import { REGION_TREE } from '@/data/regions'
 import type { DictItem, RegionNode } from '@/types/api'
 
 interface DictState {
@@ -45,8 +46,9 @@ export const useDictStore = defineStore('dict', {
     },
 
     async ensureRegionTree(): Promise<RegionNode[]> {
+      // 行政区划为固定数据：直接使用内置数据源，零请求、秒开
       if (this.regionTree.length) return this.regionTree
-      this.regionTree = await portalApi.getRegionTree()
+      this.regionTree = REGION_TREE
       this.loaded = true
       return this.regionTree
     },

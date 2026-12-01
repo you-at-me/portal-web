@@ -97,7 +97,7 @@ function listLink(type: string) {
 
             <div v-if="activeList.length" class="positions-tabs__footer">
               <RouterLink :to="listLink(activeType)" class="positions-tabs__more">
-                查看全部{{ activeTypeInfo.label }}信息
+                查看全部职位信息
                 <el-icon :size="14" aria-hidden="true"><ArrowRight /></el-icon>
               </RouterLink>
             </div>

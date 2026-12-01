@@ -7,13 +7,13 @@ import InfoCard from '@/components/InfoCard.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import RegionCascader from '@/components/RegionCascader.vue'
 import { portalApi } from '@/api/portal'
-import { useDict } from '@/composables/useDict'
+import { EDUCATION_OPTIONS } from '@/data/dicts'
 import { INFO_TYPES } from '@/utils/infoTypes'
 import type { HotCity, InfoQuery, PageResult, RecruitmentInfo } from '@/types/api'
 
 const route = useRoute()
 const router = useRouter()
-const { items: educationOptions } = useDict('education')
+const educationOptions = EDUCATION_OPTIONS
 
 const loading = ref(true)
 const loadError = ref('')

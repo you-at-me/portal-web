@@ -1,6 +1,6 @@
 <script setup lang="ts">
-/** 注册页：手机号或邮箱 + 算术人机校验 + 短信验证码 + 密码（方案 6.2 / 6.4） */
-import { computed, onMounted, reactive, ref } from 'vue'
+/** 注册页：手机号或邮箱 + 算术人机校验弹窗 + 短信验证码 + 密码（方案 6.2 / 6.4） */
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Refresh } from '@element-plus/icons-vue'
@@ -31,6 +31,10 @@ const accountPlaceholder = '手机号或邮箱'
 type MathOp = '+' | '-' | '×' | '÷'
 const mathCaptcha = reactive({ a: 0, b: 0, op: '+' as MathOp, result: 0 })
 const mathAnswer = ref('')
+const mathDialogVisible = ref(false)
+const sendingCaptcha = ref(false)
+const mathError = ref('')
+const mathInputRef = ref<{ focus?: () => void }>()
 
 function randomInt(min: number, max: number): number {
   return Math.floor(Math.random() * (max - min + 1)) + min
@@ -66,13 +70,26 @@ function generateMathCaptcha() {
   }
   Object.assign(mathCaptcha, { a, b, op, result })
   mathAnswer.value = ''
+  mathError.value = ''
 }
 
-/** 校验算术答案；错误时自动换题 */
+/** 打开人机验证弹窗（换题 + 清空 + 聚焦输入框） */
+function openMathDialog() {
+  generateMathCaptcha()
+  mathDialogVisible.value = true
+  void nextTick(() => mathInputRef.value?.focus?.())
+}
+
+/** 校验算术答案；错误时弹窗内提示并自动换题 */
 function verifyMathCaptcha(): boolean {
+  if (!mathAnswer.value.trim()) {
+    mathError.value = '请输入计算结果'
+    return false
+  }
   if (Number(mathAnswer.value.trim()) !== mathCaptcha.result) {
-    ElMessage.error('人机校验未通过，已为你换一道新题')
+    // 换题（generateMathCaptcha 会清空答案与错误），再给出错误提示
     generateMathCaptcha()
+    mathError.value = '答案不正确，已为你换一道新题'
     return false
   }
   return true
@@ -110,29 +127,42 @@ const rules = {
   ],
 }
 
-async function sendCaptcha() {
+/** 点击「获取验证码」：先校验账号格式，再弹出人机验证 */
+async function handleRequestCaptcha() {
   if (!form.account) {
     ElMessage.warning('请先输入手机号或邮箱')
     return
   }
-  // 先做账号格式与人机校验，通过后才请求发送短信验证码
   const accountValid = await formRef.value?.validateField('account').then(() => true).catch(() => false)
   if (!accountValid) return
+  openMathDialog()
+}
+
+function startCountdown() {
+  countdown.value = 60
+  countdownTimer = setInterval(() => {
+    countdown.value -= 1
+    if (countdown.value <= 0 && countdownTimer) {
+      clearInterval(countdownTimer)
+      countdownTimer = undefined
+    }
+  }, 1000)
+}
+
+/** 人机验证通过后才发送短信验证码 */
+async function confirmMathCaptcha() {
   if (!verifyMathCaptcha()) return
+  sendingCaptcha.value = true
   try {
     const result = await authApi.sendCaptcha(form.account.trim())
     // 开发环境直接提示固定验证码（方案 5.3.1）
     ElMessage.success(result.mockCode ? `验证码已发送（开发环境验证码：${result.mockCode}）` : '验证码已发送')
-    countdown.value = 60
-    countdownTimer = setInterval(() => {
-      countdown.value -= 1
-      if (countdown.value <= 0 && countdownTimer) {
-        clearInterval(countdownTimer)
-        countdownTimer = undefined
-      }
-    }, 1000)
+    mathDialogVisible.value = false
+    startCountdown()
   } catch {
     /* 拦截器已提示 */
+  } finally {
+    sendingCaptcha.value = false
   }
 }
 
@@ -171,34 +201,10 @@ async function handleRegister() {
         <el-form-item :label="isEmail ? '邮箱' : '手机号 / 邮箱'" prop="account">
           <el-input v-model="form.account" :placeholder="accountPlaceholder" autocomplete="username" />
         </el-form-item>
-        <el-form-item label="人机验证" for="math-captcha-input">
-          <div class="math-captcha">
-            <span class="math-captcha__question" aria-hidden="true">
-              {{ mathCaptcha.a }} {{ mathCaptcha.op }} {{ mathCaptcha.b }} =
-            </span>
-            <el-input
-              id="math-captcha-input"
-              v-model="mathAnswer"
-              class="math-captcha__input"
-              placeholder="计算结果"
-              maxlength="4"
-              inputmode="numeric"
-              aria-label="请输入算术题的计算结果以完成人机验证"
-            />
-            <el-button
-              class="math-captcha__refresh"
-              :icon="Refresh"
-              circle
-              aria-label="换一道人机验证题"
-              title="换一题"
-              @click="generateMathCaptcha"
-            />
-          </div>
-        </el-form-item>
         <el-form-item label="验证码" prop="captcha">
           <div class="captcha-row">
             <el-input v-model="form.captcha" placeholder="请输入验证码" maxlength="6" inputmode="numeric" />
-            <el-button :disabled="countdown > 0" @click="sendCaptcha">
+            <el-button :disabled="countdown > 0" @click="handleRequestCaptcha">
               {{ countdown > 0 ? `${countdown}s 后重发` : '获取验证码' }}
             </el-button>
           </div>
@@ -218,6 +224,46 @@ async function handleRegister() {
         已有账号？<RouterLink to="/login">直接登录</RouterLink>
       </p>
     </div>
+
+    <!-- 人机验证弹窗：点击「获取验证码」后弹出，验证通过才发送短信 -->
+    <el-dialog
+      v-model="mathDialogVisible"
+      title="安全验证"
+      width="380px"
+      align-center
+      :close-on-click-modal="false"
+      append-to-body
+      @closed="mathError = ''"
+    >
+      <p class="math-dialog__tip">为保障你的账号安全，请先完成以下计算，验证通过后将发送短信验证码。</p>
+      <div class="math-dialog__row">
+        <span class="math-dialog__question" aria-hidden="true">
+          {{ mathCaptcha.a }} {{ mathCaptcha.op }} {{ mathCaptcha.b }} =
+        </span>
+        <el-input
+          ref="mathInputRef"
+          v-model="mathAnswer"
+          placeholder="请输入结果"
+          maxlength="4"
+          inputmode="numeric"
+          aria-label="算术题计算结果"
+          aria-describedby="math-dialog-error"
+          @keyup.enter="confirmMathCaptcha"
+        />
+        <el-button
+          :icon="Refresh"
+          circle
+          aria-label="换一道题"
+          title="换一题"
+          @click="generateMathCaptcha"
+        />
+      </div>
+      <p v-if="mathError" id="math-dialog-error" class="math-dialog__error" role="alert">{{ mathError }}</p>
+      <template #footer>
+        <el-button @click="mathDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="sendingCaptcha" @click="confirmMathCaptcha">验证并发送</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -251,23 +297,28 @@ async function handleRegister() {
   width: 100%;
 }
 
-/* 算术人机验证行 */
-.math-captcha {
+/* 人机验证弹窗 */
+.math-dialog__tip {
+  margin: 0 0 16px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  line-height: 1.7;
+}
+
+.math-dialog__row {
   display: flex;
   align-items: center;
   gap: 10px;
-  width: 100%;
 }
 
-.math-captcha__question {
+.math-dialog__question {
   flex-shrink: 0;
-  min-width: 96px;
-  padding: 0 14px;
+  min-width: 100px;
   height: 40px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 16px;
+  font-size: 17px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   letter-spacing: 2px;
@@ -278,13 +329,15 @@ async function handleRegister() {
   user-select: none;
 }
 
-.math-captcha__input {
+.math-dialog__row :deep(.el-input) {
   flex: 1;
   min-width: 0;
 }
 
-.math-captcha__refresh {
-  flex-shrink: 0;
+.math-dialog__error {
+  margin: 10px 0 0;
+  font-size: 12px;
+  color: var(--danger);
 }
 
 .auth-card__submit {
