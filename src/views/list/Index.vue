@@ -226,7 +226,14 @@ const activeMobileFilter = ref(false)
 
         <fieldset class="list-filter__group">
           <legend>学历要求</legend>
-          <el-select v-model="filters.education" placeholder="全部学历" clearable class="list-filter__select" aria-label="学历要求">
+          <el-select
+            v-model="filters.education"
+            placeholder="如：本科、大专、不限"
+            clearable
+            filterable
+            class="list-filter__select"
+            aria-label="学历要求，可输入关键字过滤"
+          >
             <el-option v-for="item in educationOptions" :key="item.itemValue" :label="item.itemLabel" :value="item.itemValue" />
           </el-select>
         </fieldset>

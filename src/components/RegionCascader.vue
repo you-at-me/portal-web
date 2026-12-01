@@ -61,8 +61,9 @@ defineExpose({ clear })
       <el-select
         :id="`${uid}-province`"
         v-model="provinceId"
-        placeholder="全部省份"
+        placeholder="如：广东省、北京市"
         clearable
+        filterable
         :loading="loading"
         class="region-cascader__select"
       >
@@ -75,8 +76,9 @@ defineExpose({ clear })
       <el-select
         :id="`${uid}-city`"
         v-model="cityId"
-        placeholder="全部城市"
+        placeholder="如：广州市、深圳市"
         clearable
+        filterable
         :disabled="!cities.length"
         class="region-cascader__select"
       >
@@ -89,8 +91,9 @@ defineExpose({ clear })
       <el-select
         :id="`${uid}-district`"
         v-model="districtId"
-        placeholder="全部区县"
+        placeholder="如：天河区"
         clearable
+        filterable
         :disabled="!districts.length"
         class="region-cascader__select"
       >

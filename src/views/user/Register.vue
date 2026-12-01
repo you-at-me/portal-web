@@ -1,8 +1,9 @@
 <script setup lang="ts">
-/** 注册页：手机号或邮箱 + 密码 + 验证码（方案 6.2 / 6.4） */
-import { computed, reactive, ref } from 'vue'
+/** 注册页：手机号或邮箱 + 算术人机校验 + 短信验证码 + 密码（方案 6.2 / 6.4） */
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
+import { Refresh } from '@element-plus/icons-vue'
 import { authApi } from '@/api/auth'
 import { useUserStore } from '@/stores/user'
 
@@ -24,6 +25,60 @@ let countdownTimer: ReturnType<typeof setInterval> | undefined
 
 const isEmail = computed(() => form.account.includes('@'))
 const accountPlaceholder = '手机号或邮箱'
+
+// ---------------- 算术人机校验（加减乘除） ----------------
+
+type MathOp = '+' | '-' | '×' | '÷'
+const mathCaptcha = reactive({ a: 0, b: 0, op: '+' as MathOp, result: 0 })
+const mathAnswer = ref('')
+
+function randomInt(min: number, max: number): number {
+  return Math.floor(Math.random() * (max - min + 1)) + min
+}
+
+function generateMathCaptcha() {
+  const ops: MathOp[] = ['+', '-', '×', '÷']
+  const op = ops[randomInt(0, 3)]
+  let a = 0
+  let b = 0
+  let result = 0
+  switch (op) {
+    case '+':
+      a = randomInt(1, 20)
+      b = randomInt(1, 20)
+      result = a + b
+      break
+    case '-':
+      a = randomInt(5, 20)
+      b = randomInt(1, a) // 保证结果非负
+      result = a - b
+      break
+    case '×':
+      a = randomInt(2, 9)
+      b = randomInt(2, 9)
+      result = a * b
+      break
+    case '÷':
+      b = randomInt(2, 9)
+      result = randomInt(2, 9)
+      a = b * result // 保证整除
+      break
+  }
+  Object.assign(mathCaptcha, { a, b, op, result })
+  mathAnswer.value = ''
+}
+
+/** 校验算术答案；错误时自动换题 */
+function verifyMathCaptcha(): boolean {
+  if (Number(mathAnswer.value.trim()) !== mathCaptcha.result) {
+    ElMessage.error('人机校验未通过，已为你换一道新题')
+    generateMathCaptcha()
+    return false
+  }
+  return true
+}
+
+onMounted(generateMathCaptcha)
 
 function validateAccount(_rule: unknown, value: string, callback: (err?: Error) => void) {
   if (!value) return callback(new Error('请输入手机号或邮箱'))
@@ -60,6 +115,10 @@ async function sendCaptcha() {
     ElMessage.warning('请先输入手机号或邮箱')
     return
   }
+  // 先做账号格式与人机校验，通过后才请求发送短信验证码
+  const accountValid = await formRef.value?.validateField('account').then(() => true).catch(() => false)
+  if (!accountValid) return
+  if (!verifyMathCaptcha()) return
   try {
     const result = await authApi.sendCaptcha(form.account.trim())
     // 开发环境直接提示固定验证码（方案 5.3.1）
@@ -111,6 +170,30 @@ async function handleRegister() {
         </el-form-item>
         <el-form-item :label="isEmail ? '邮箱' : '手机号 / 邮箱'" prop="account">
           <el-input v-model="form.account" :placeholder="accountPlaceholder" autocomplete="username" />
+        </el-form-item>
+        <el-form-item label="人机验证" for="math-captcha-input">
+          <div class="math-captcha">
+            <span class="math-captcha__question" aria-hidden="true">
+              {{ mathCaptcha.a }} {{ mathCaptcha.op }} {{ mathCaptcha.b }} =
+            </span>
+            <el-input
+              id="math-captcha-input"
+              v-model="mathAnswer"
+              class="math-captcha__input"
+              placeholder="计算结果"
+              maxlength="4"
+              inputmode="numeric"
+              aria-label="请输入算术题的计算结果以完成人机验证"
+            />
+            <el-button
+              class="math-captcha__refresh"
+              :icon="Refresh"
+              circle
+              aria-label="换一道人机验证题"
+              title="换一题"
+              @click="generateMathCaptcha"
+            />
+          </div>
         </el-form-item>
         <el-form-item label="验证码" prop="captcha">
           <div class="captcha-row">
@@ -166,6 +249,42 @@ async function handleRegister() {
   display: flex;
   gap: 10px;
   width: 100%;
+}
+
+/* 算术人机验证行 */
+.math-captcha {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+}
+
+.math-captcha__question {
+  flex-shrink: 0;
+  min-width: 96px;
+  padding: 0 14px;
+  height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 2px;
+  color: var(--fire-600);
+  background: var(--primary-light);
+  border: 1px dashed var(--fire-400);
+  border-radius: var(--radius-md);
+  user-select: none;
+}
+
+.math-captcha__input {
+  flex: 1;
+  min-width: 0;
+}
+
+.math-captcha__refresh {
+  flex-shrink: 0;
 }
 
 .auth-card__submit {
