@@ -9,7 +9,7 @@ import RegionCascader from '@/components/RegionCascader.vue'
 import { portalApi } from '@/api/portal'
 import { useDict } from '@/composables/useDict'
 import { INFO_TYPES } from '@/utils/infoTypes'
-import type { InfoQuery, PageResult, RecruitmentInfo } from '@/types/api'
+import type { HotCity, InfoQuery, PageResult, RecruitmentInfo } from '@/types/api'
 
 const route = useRoute()
 const router = useRouter()
@@ -18,6 +18,9 @@ const { items: educationOptions } = useDict('education')
 const loading = ref(true)
 const loadError = ref('')
 const pageData = ref<PageResult<RecruitmentInfo>>({ list: [], total: 0, pageNo: 1, pageSize: 10 })
+
+// 热门城市快捷筛选（自首页迁移至此，单选勾选语义）
+const hotCities = ref<HotCity[]>([])
 
 // 筛选状态（与 URL query 双向同步，支持分享/回退）
 const filters = reactive({
@@ -126,7 +129,21 @@ watch(pageSize, () => {
   void fetchList()
 })
 
-onMounted(fetchList)
+/** 点击热门城市：再次点击同一城市取消勾选 */
+function toggleHotCity(cityId: number) {
+  filters.cityId = filters.cityId === cityId ? null : cityId
+}
+
+onMounted(async () => {
+  void fetchList()
+  // 热门城市数据复用首页聚合接口
+  try {
+    const home = await portalApi.getHome()
+    hotCities.value = home.hotCities
+  } catch {
+    /* 热门城市为辅助功能，失败静默 */
+  }
+})
 
 const activeMobileFilter = ref(false)
 </script>
@@ -159,6 +176,24 @@ const activeMobileFilter = ref(false)
         <fieldset class="list-filter__group">
           <legend>地区</legend>
           <RegionCascader v-model="regionModel" />
+        </fieldset>
+
+        <fieldset v-if="hotCities.length" class="list-filter__group">
+          <legend>热门城市</legend>
+          <div class="hot-cities" role="group" aria-label="热门城市快捷筛选">
+            <button
+              v-for="city in hotCities"
+              :key="city.cityId"
+              type="button"
+              class="hot-cities__chip"
+              :class="{ 'is-active': filters.cityId === city.cityId }"
+              :aria-pressed="filters.cityId === city.cityId"
+              @click="toggleHotCity(city.cityId)"
+            >
+              {{ city.name.replace(/市$/, '') }}
+              <span class="hot-cities__count">{{ city.count }}</span>
+            </button>
+          </div>
         </fieldset>
 
         <fieldset class="list-filter__group">
@@ -325,6 +360,49 @@ const activeMobileFilter = ref(false)
 .list-filter__reset {
   width: 100%;
   margin-top: 4px;
+}
+
+/* 热门城市快捷勾选（单选语义，与地区联动选择器共享 cityId） */
+.hot-cities {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.hot-cities__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-family: inherit;
+  color: var(--text-secondary);
+  background: var(--sand-100);
+  border: 1px solid transparent;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.hot-cities__chip:hover {
+  color: var(--fire-600);
+  background: var(--primary-light);
+}
+
+.hot-cities__chip.is-active {
+  color: #fff;
+  background: var(--fire-500);
+  border-color: var(--fire-500);
+}
+
+.hot-cities__chip.is-active .hot-cities__count {
+  color: rgb(255 244 230 / 0.85);
+}
+
+.hot-cities__count {
+  font-size: 11px;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
 }
 
 .list-main__toolbar {

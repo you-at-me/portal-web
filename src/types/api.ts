@@ -98,14 +98,30 @@ export interface Announcement {
   linkUrl: string
 }
 
+/** 平台统计数据（首页展示用） */
+export interface PlatformStats {
+  /** 信息总量 */
+  totalInfos: number
+  /** 覆盖省份数 */
+  provinces: number
+  /** 覆盖城市数 */
+  cities: number
+  /** 累计浏览量 */
+  totalViews: number
+}
+
 /** 首页聚合（GET /portal/home） */
 export interface HomeData {
   announcements: Announcement[]
   /** 最新 N 条（按类型） */
   latest: Record<InfoType, RecruitmentInfo[]>
+  /** 各类型信息总数 */
+  typeCounts: Record<InfoType, number>
   /** 热门城市（按信息量排序） */
   hotCities: HotCity[]
   hotKeywords: string[]
+  /** 平台统计 */
+  stats: PlatformStats
 }
 
 export interface HotCity {

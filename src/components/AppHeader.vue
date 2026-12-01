@@ -34,12 +34,14 @@ onBeforeUnmount(() => {
 
 const navItems = [
   { path: '/', label: '首页' },
+  { path: '/positions', label: '全部职位' },
   { path: '/list', label: '招聘信息' },
   { path: '/calendar', label: '截止日历' },
 ]
 
 const activePath = computed(() => {
   if (route.path === '/') return '/'
+  if (route.path.startsWith('/positions')) return '/positions'
   if (route.path.startsWith('/info') || route.path.startsWith('/list')) return '/list'
   if (route.path.startsWith('/calendar')) return '/calendar'
   return ''

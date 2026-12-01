@@ -47,6 +47,7 @@
   --radius-lg: 12px;
   --shadow-sm: 0 1px 3px rgb(64 40 16 / 0.07);
   --shadow-md: 0 4px 12px rgb(64 40 16 / 0.1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 
   // Element Plus 主题定制（跟随火色主色）
   --el-color-primary: #c2410c;

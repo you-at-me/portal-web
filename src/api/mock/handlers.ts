@@ -110,7 +110,18 @@ function handleHome() {
     .sort((a, b) => b.count - a.count)
     .slice(0, 8)
 
-  return ok({ announcements, latest, hotCities, hotKeywords })
+  // 平台统计与各类型总数（首页品牌页展示用）
+  const stats = {
+    totalInfos: recruitmentInfos.length,
+    provinces: regionTree.length,
+    cities: cityMap.size,
+    totalViews: recruitmentInfos.reduce((sum, info) => sum + info.viewCount, 0),
+  }
+  const typeCounts = Object.fromEntries(
+    types.map((t) => [t, recruitmentInfos.filter((i) => i.infoType === t).length]),
+  ) as Record<(typeof types)[number], number>
+
+  return ok({ announcements, latest, typeCounts, hotCities, hotKeywords, stats })
 }
 
 // ---------------- 信息列表（筛选 + 排序 + 分页） ----------------
