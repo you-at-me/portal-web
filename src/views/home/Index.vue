@@ -17,9 +17,11 @@ const homeData = ref<HomeData | null>(null)
 const loading = ref(true)
 const loadError = ref('')
 
-// 统计数字滚动展示（0 → 目标值）
+// 统计数字滚动展示（0 → 目标值）；滚动到数据带时才触发
 const displayStats = reactive<PlatformStats>({ totalInfos: 0, provinces: 0, cities: 0, totalViews: 0 })
+const statsTarget = ref<PlatformStats | null>(null)
 let statsRaf = 0
+let statsAnimated = false
 
 const scopeCards = [...INFO_TYPES.map((t) => ({ ...t }))]
 
@@ -53,6 +55,8 @@ function listLink(type: string) {
 
 /** 数字滚动动画；用户偏好减弱动效时直接呈现最终值 */
 function animateStats(target: PlatformStats) {
+  if (statsAnimated) return
+  statsAnimated = true
   const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
   if (reduced || !('requestAnimationFrame' in window)) {
     Object.assign(displayStats, target)
@@ -79,6 +83,8 @@ function setupReveal() {
   const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
   if (reduced || !('IntersectionObserver' in window)) {
     els.forEach((el) => el.classList.add('is-visible'))
+    // 无观察器时直接呈现统计数据
+    if (statsTarget.value) animateStats(statsTarget.value)
     return
   }
   revealObserver = new IntersectionObserver(
@@ -86,6 +92,10 @@ function setupReveal() {
       for (const entry of entries) {
         if (entry.isIntersecting) {
           entry.target.classList.add('is-visible')
+          // 数据带进入视口时触发数字滚动
+          if (entry.target.classList.contains('reveal--stats') && statsTarget.value) {
+            animateStats(statsTarget.value)
+          }
           revealObserver?.unobserve(entry.target)
         }
       }
@@ -98,7 +108,8 @@ function setupReveal() {
 onMounted(async () => {
   try {
     homeData.value = await portalApi.getHome()
-    animateStats(homeData.value.stats)
+    // 仅记录目标值，待数据带滚动进入视口时再触发计数动画
+    statsTarget.value = homeData.value.stats
   } catch (err) {
     loadError.value = err instanceof Error ? err.message : '首页数据加载失败，请稍后重试'
   } finally {
@@ -121,45 +132,15 @@ onBeforeUnmount(() => cancelAnimationFrame(statsRaf))
 
       <div class="container hero__inner">
         <div class="hero__content">
-          <p class="hero__eyebrow">招聘信息聚合平台</p>
           <h1 id="hero-title" class="hero__title">
             全国招聘信息，<span class="hero__title-accent">一站聚合</span>
           </h1>
           <p class="hero__subtitle">
-            事业单位 · 国央企 · 公务员考试 · 私企 · 外企，五类信息一站式检索
-            <br />
-            报名截止随时掌握，不错过每一个机会
+            事业单位 · 国央企 · 公务员考试 · 私企 · 外企，五类信息一站式检索，报名截止随时掌握
           </p>
-
           <div class="hero__search">
             <SearchBar size="large" />
           </div>
-
-          <ul v-if="homeData?.hotKeywords.length" class="hero__keywords" aria-label="热门搜索词">
-            <li v-for="kw in homeData.hotKeywords.slice(0, 6)" :key="kw">
-              <RouterLink :to="{ path: '/list', query: { keyword: kw } }">{{ kw }}</RouterLink>
-            </li>
-          </ul>
-
-          <!-- 平台统计（数字滚动） -->
-          <dl v-if="homeData" class="hero__stats" aria-label="平台数据统计">
-            <div class="hero__stat">
-              <dt>信息总量</dt>
-              <dd>{{ displayStats.totalInfos.toLocaleString() }}</dd>
-            </div>
-            <div class="hero__stat">
-              <dt>覆盖省份</dt>
-              <dd>{{ displayStats.provinces }}</dd>
-            </div>
-            <div class="hero__stat">
-              <dt>覆盖城市</dt>
-              <dd>{{ displayStats.cities }}</dd>
-            </div>
-            <div class="hero__stat">
-              <dt>累计浏览</dt>
-              <dd>{{ formatCount(displayStats.totalViews) }}</dd>
-            </div>
-          </dl>
         </div>
 
         <!-- 装饰性浮动信息卡（纯 CSS 插画，无图片请求，不参与交互） -->
@@ -201,6 +182,42 @@ onBeforeUnmount(() => cancelAnimationFrame(statsRaf))
     </div>
 
     <template v-else>
+      <!-- 平台数据带（滚动到此处触发数字滚动） -->
+      <section class="container stats-band reveal reveal--stats" aria-label="平台数据统计">
+        <dl class="stats-band__grid">
+          <div class="stats-band__item">
+            <dt>信息总量</dt>
+            <dd>{{ displayStats.totalInfos.toLocaleString() }}</dd>
+          </div>
+          <div class="stats-band__item">
+            <dt>覆盖省份</dt>
+            <dd>{{ displayStats.provinces }}</dd>
+          </div>
+          <div class="stats-band__item">
+            <dt>覆盖城市</dt>
+            <dd>{{ displayStats.cities }}</dd>
+          </div>
+          <div class="stats-band__item">
+            <dt>累计浏览</dt>
+            <dd>{{ formatCount(displayStats.totalViews) }}</dd>
+          </div>
+        </dl>
+      </section>
+
+      <!-- 热门搜索词 -->
+      <section v-if="homeData?.hotKeywords.length" class="container keyword-strip reveal" aria-label="热门搜索词">
+        <span class="keyword-strip__label">热门搜索</span>
+        <ul class="keyword-strip__chips">
+          <li
+            v-for="(kw, index) in homeData.hotKeywords.slice(0, 10)"
+            :key="kw"
+            :style="{ '--stagger-delay': `${Math.min(index, 9) * 40}ms` }"
+          >
+            <RouterLink :to="{ path: '/list', query: { keyword: kw } }">{{ kw }}</RouterLink>
+          </li>
+        </ul>
+      </section>
+
       <!-- 平台覆盖范围 -->
       <section class="container home-section reveal" aria-labelledby="scope-title">
         <header class="home-section__header">
@@ -336,24 +353,9 @@ onBeforeUnmount(() => cancelAnimationFrame(statsRaf))
   animation: hero-in 0.7s var(--ease-out) backwards;
 }
 
-.hero__eyebrow { animation-delay: 0.04s; }
 .hero__title { animation-delay: 0.12s; }
-.hero__subtitle { animation-delay: 0.2s; }
-.hero__search { animation-delay: 0.28s; }
-.hero__keywords { animation-delay: 0.36s; }
-.hero__stats { animation-delay: 0.44s; }
-
-.hero__eyebrow {
-  display: inline-block;
-  margin: 0 0 12px;
-  padding: 4px 14px;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--fire-600);
-  background: var(--primary-light);
-  border: 1px solid rgb(232 89 12 / 0.2);
-  border-radius: 999px;
-}
+.hero__subtitle { animation-delay: 0.22s; }
+.hero__search { animation-delay: 0.32s; }
 
 .hero__title {
   font-size: 40px;
@@ -381,6 +383,7 @@ onBeforeUnmount(() => cancelAnimationFrame(statsRaf))
   font-size: 15px;
   line-height: 1.8;
   color: var(--text-secondary);
+  max-width: 560px;
 }
 
 .hero__search {
@@ -392,61 +395,120 @@ onBeforeUnmount(() => cancelAnimationFrame(statsRaf))
   box-shadow: 0 6px 20px rgb(64 40 16 / 0.08);
 }
 
-.hero__keywords {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 16px;
-}
+/* ---------------- 平台数据带（下半段） ---------------- */
 
-.hero__keywords a {
-  display: inline-block;
-  padding: 3px 12px;
-  font-size: 13px;
-  color: var(--text-secondary);
-  background: rgb(255 255 255 / 0.7);
-  border: 1px solid var(--sand-200);
-  border-radius: 999px;
-  transition: color 0.2s, border-color 0.2s, background 0.2s;
-}
-
-.hero__keywords a:hover {
-  color: var(--fire-600);
-  background: var(--primary-light);
-  border-color: var(--fire-400);
-}
-
-/* 平台统计：白色卡片 */
-.hero__stats {
+.stats-band__grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 8px;
-  max-width: 620px;
-  margin: 28px 0 0;
-  padding: 18px 8px;
-  background: #fff;
+  margin: 0;
+  padding: 24px 16px;
+  background: var(--bg-card);
   border: 1px solid var(--sand-200);
   border-radius: var(--radius-lg);
   box-shadow: 0 8px 24px rgb(64 40 16 / 0.06);
 }
 
-.hero__stat {
+.stats-band__item {
   text-align: center;
+  position: relative;
 }
 
-.hero__stat dt {
+/* 分隔竖线（首列除外） */
+.stats-band__item + .stats-band__item::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  height: 28px;
+  width: 1px;
+  background: var(--sand-200);
+}
+
+.stats-band__item dt {
   font-size: 12px;
   color: var(--text-tertiary);
-  margin-bottom: 4px;
+  margin-bottom: 6px;
 }
 
-.hero__stat dd {
+.stats-band__item dd {
   margin: 0;
-  font-size: 24px;
+  font-size: 26px;
   font-weight: 700;
   color: var(--fire-600);
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.5px;
+}
+
+/* ---------------- 热门搜索词条 ---------------- */
+
+.keyword-strip {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 16px;
+  padding: 14px 20px;
+  background: var(--bg-card);
+  border: 1px solid var(--sand-200);
+  border-radius: 999px;
+  box-shadow: var(--shadow-sm);
+  flex-wrap: wrap;
+}
+
+.keyword-strip__label {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--fire-600);
+}
+
+.keyword-strip__label::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--fire-400);
+}
+
+.keyword-strip__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+}
+
+.keyword-strip__chips li {
+  /* 随区块显现逐个错开入场（reduced-motion 时由全局规则禁用过渡） */
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity 0.4s var(--ease-out) var(--stagger-delay), transform 0.4s var(--ease-out) var(--stagger-delay);
+}
+
+.keyword-strip.is-visible .keyword-strip__chips li {
+  opacity: 1;
+  transform: none;
+}
+
+.keyword-strip__chips a {
+  display: inline-block;
+  padding: 4px 14px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  background: var(--sand-100);
+  border: 1px solid transparent;
+  border-radius: 999px;
+  transition: color 0.2s, background 0.2s, border-color 0.2s, transform 0.2s;
+}
+
+.keyword-strip__chips a:hover {
+  color: var(--fire-600);
+  background: var(--primary-light);
+  border-color: var(--fire-400);
+  transform: translateY(-1px);
 }
 
 /* ---------------- 浮动信息卡插画 ---------------- */
