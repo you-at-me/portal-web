@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
  * 首页：平台品牌页 —— 作用介绍 + 覆盖范围 + 平台能力 + 动效展示
- * 参考：字节跳动 / 阿里招聘官网的品牌首页形态
- * 动效：数字滚动计数、区块滚动显现、Hero 逐级入场、光斑漂浮（均尊重 prefers-reduced-motion）
+ * 主视觉参考阿里 / 字节招聘官网：浅色暖调底 + 柔和光斑 + 浮动信息卡插画
+ * 动效：数字滚动计数、区块滚动显现、Hero 逐级入场、卡片漂浮（均尊重 prefers-reduced-motion）
  */
 import { nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { ArrowRight, Calendar, Bell, ChatDotSquare } from '@element-plus/icons-vue'
@@ -21,9 +21,7 @@ const loadError = ref('')
 const displayStats = reactive<PlatformStats>({ totalInfos: 0, provinces: 0, cities: 0, totalViews: 0 })
 let statsRaf = 0
 
-const scopeCards = [
-  ...INFO_TYPES.map((t) => ({ ...t })),
-]
+const scopeCards = [...INFO_TYPES.map((t) => ({ ...t }))]
 
 const capabilityCards = [
   {
@@ -115,43 +113,86 @@ onBeforeUnmount(() => cancelAnimationFrame(statsRaf))
 
 <template>
   <div class="page page--home">
-    <!-- 品牌主视觉：标题 + 搜索 + 平台统计 -->
+    <!-- 品牌主视觉：浅色暖调底 + 柔和光斑 + 浮动信息卡插画 -->
     <section class="hero" aria-labelledby="hero-title">
-      <div class="container hero__inner">
-        <h1 id="hero-title" class="hero__title">全国招聘信息聚合平台</h1>
-        <p class="hero__subtitle">
-          事业单位 · 国央企 · 公务员考试 · 私企 · 外企，五类信息一站式检索
-          <br />
-          报名截止随时掌握，不错过每一个机会
-        </p>
-        <div class="hero__search">
-          <SearchBar size="large" />
-        </div>
-        <ul v-if="homeData?.hotKeywords.length" class="hero__keywords" aria-label="热门搜索词">
-          <li v-for="kw in homeData.hotKeywords.slice(0, 6)" :key="kw">
-            <RouterLink :to="{ path: '/list', query: { keyword: kw } }">{{ kw }}</RouterLink>
-          </li>
-        </ul>
+      <span class="hero__glow hero__glow--a" aria-hidden="true" />
+      <span class="hero__glow hero__glow--b" aria-hidden="true" />
+      <span class="hero__pattern" aria-hidden="true" />
 
-        <!-- 平台统计（数字滚动） -->
-        <dl v-if="homeData" class="hero__stats" aria-label="平台数据统计">
-          <div class="hero__stat">
-            <dt>信息总量</dt>
-            <dd>{{ displayStats.totalInfos.toLocaleString() }}</dd>
+      <div class="container hero__inner">
+        <div class="hero__content">
+          <p class="hero__eyebrow">招聘信息聚合平台</p>
+          <h1 id="hero-title" class="hero__title">
+            全国招聘信息，<span class="hero__title-accent">一站聚合</span>
+          </h1>
+          <p class="hero__subtitle">
+            事业单位 · 国央企 · 公务员考试 · 私企 · 外企，五类信息一站式检索
+            <br />
+            报名截止随时掌握，不错过每一个机会
+          </p>
+
+          <div class="hero__search">
+            <SearchBar size="large" />
           </div>
-          <div class="hero__stat">
-            <dt>覆盖省份</dt>
-            <dd>{{ displayStats.provinces }}</dd>
+
+          <ul v-if="homeData?.hotKeywords.length" class="hero__keywords" aria-label="热门搜索词">
+            <li v-for="kw in homeData.hotKeywords.slice(0, 6)" :key="kw">
+              <RouterLink :to="{ path: '/list', query: { keyword: kw } }">{{ kw }}</RouterLink>
+            </li>
+          </ul>
+
+          <!-- 平台统计（数字滚动） -->
+          <dl v-if="homeData" class="hero__stats" aria-label="平台数据统计">
+            <div class="hero__stat">
+              <dt>信息总量</dt>
+              <dd>{{ displayStats.totalInfos.toLocaleString() }}</dd>
+            </div>
+            <div class="hero__stat">
+              <dt>覆盖省份</dt>
+              <dd>{{ displayStats.provinces }}</dd>
+            </div>
+            <div class="hero__stat">
+              <dt>覆盖城市</dt>
+              <dd>{{ displayStats.cities }}</dd>
+            </div>
+            <div class="hero__stat">
+              <dt>累计浏览</dt>
+              <dd>{{ formatCount(displayStats.totalViews) }}</dd>
+            </div>
+          </dl>
+        </div>
+
+        <!-- 装饰性浮动信息卡（纯 CSS 插画，无图片请求，不参与交互） -->
+        <div class="hero__visual" aria-hidden="true">
+          <div class="float-card float-card--notice">
+            <div class="float-card__head">
+              <span class="float-card__dot" />
+              <span class="float-card__title">最新公告</span>
+              <span class="float-card__chip">事业编</span>
+            </div>
+            <span class="float-card__bar" style="width: 88%" />
+            <span class="float-card__bar" style="width: 62%" />
           </div>
-          <div class="hero__stat">
-            <dt>覆盖城市</dt>
-            <dd>{{ displayStats.cities }}</dd>
+
+          <div class="float-card float-card--calendar">
+            <div class="float-card__head">
+              <span class="float-card__dot" />
+              <span class="float-card__title">报名截止日历</span>
+            </div>
+            <div class="float-card__grid">
+              <span v-for="n in 21" :key="n" class="float-card__cell" :class="{ 'is-hot': [3, 8, 15].includes(n) }" />
+            </div>
           </div>
-          <div class="hero__stat">
-            <dt>累计浏览</dt>
-            <dd>{{ formatCount(displayStats.totalViews) }}</dd>
+
+          <div class="float-card float-card--subscribe">
+            <div class="float-card__head">
+              <span class="float-card__dot" />
+              <span class="float-card__title">截止提醒</span>
+            </div>
+            <span class="float-card__bar" style="width: 74%" />
+            <span class="float-card__pill">提前 3 天通知</span>
           </div>
-        </dl>
+        </div>
       </div>
     </section>
 
@@ -220,40 +261,51 @@ onBeforeUnmount(() => cancelAnimationFrame(statsRaf))
 </template>
 
 <style scoped>
+/* ---------------- Hero：浅色暖调主视觉 ---------------- */
+
 .hero {
   position: relative;
   overflow: hidden;
-  background: linear-gradient(135deg, var(--fire-400) 0%, var(--fire-500) 38%, var(--earth-500) 78%, var(--fire-700) 100%);
-  color: #fff;
-  padding: 72px 0 56px;
+  background: linear-gradient(180deg, #fffdf9 0%, #fff4e8 100%);
+  padding: 64px 0 56px;
+  border-bottom: 1px solid var(--sand-200);
 }
 
-/* 装饰性光斑：漂浮动画增强「火」的动感（纯装饰，不参与交互） */
-.hero::before,
-.hero::after {
-  content: '';
+/* 柔和光斑：右上火色、左下土色，缓慢漂浮 */
+.hero__glow {
   position: absolute;
   border-radius: 50%;
   pointer-events: none;
   will-change: transform;
 }
 
-.hero::before {
-  top: -140px;
-  right: -100px;
-  width: 420px;
-  height: 420px;
-  background: radial-gradient(circle, rgb(255 244 230 / 0.2) 0%, rgb(255 244 230 / 0) 70%);
-  animation: blob-float 9s ease-in-out infinite alternate;
+.hero__glow--a {
+  top: -180px;
+  right: -120px;
+  width: 560px;
+  height: 560px;
+  background: radial-gradient(circle, rgb(232 89 12 / 0.2) 0%, rgb(232 89 12 / 0) 70%);
+  animation: blob-float 10s ease-in-out infinite alternate;
 }
 
-.hero::after {
-  bottom: -160px;
-  left: -80px;
-  width: 380px;
-  height: 380px;
-  background: radial-gradient(circle, rgb(124 45 18 / 0.4) 0%, rgb(124 45 18 / 0) 70%);
-  animation: blob-float 12s ease-in-out infinite alternate-reverse;
+.hero__glow--b {
+  bottom: -220px;
+  left: -140px;
+  width: 520px;
+  height: 520px;
+  background: radial-gradient(circle, rgb(161 98 7 / 0.16) 0%, rgb(161 98 7 / 0) 70%);
+  animation: blob-float 13s ease-in-out infinite alternate-reverse;
+}
+
+/* 点阵纹理：营造产品级质感，底部渐隐 */
+.hero__pattern {
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(rgb(194 65 12 / 0.11) 1px, transparent 1px);
+  background-size: 24px 24px;
+  -webkit-mask-image: linear-gradient(180deg, rgb(0 0 0 / 0.9) 0%, transparent 78%);
+  mask-image: linear-gradient(180deg, rgb(0 0 0 / 0.9) 0%, transparent 78%);
+  pointer-events: none;
 }
 
 @keyframes blob-float {
@@ -266,74 +318,116 @@ onBeforeUnmount(() => cancelAnimationFrame(statsRaf))
   to { opacity: 1; transform: none; }
 }
 
-/* Hero 内容逐级入场 */
-.hero__inner > * {
-  animation: hero-in 0.7s var(--ease-out) backwards;
+@keyframes card-float {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(0, -10px, 0); }
 }
-
-.hero__title { animation-delay: 0.05s; }
-.hero__subtitle { animation-delay: 0.18s; }
-.hero__search { animation-delay: 0.3s; }
-.hero__keywords { animation-delay: 0.42s; }
-.hero__stats { animation-delay: 0.54s; }
 
 .hero__inner {
   position: relative;
   z-index: 1;
-  text-align: center;
-  max-width: 760px;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 40px;
+  align-items: center;
+}
+
+.hero__content > * {
+  animation: hero-in 0.7s var(--ease-out) backwards;
+}
+
+.hero__eyebrow { animation-delay: 0.04s; }
+.hero__title { animation-delay: 0.12s; }
+.hero__subtitle { animation-delay: 0.2s; }
+.hero__search { animation-delay: 0.28s; }
+.hero__keywords { animation-delay: 0.36s; }
+.hero__stats { animation-delay: 0.44s; }
+
+.hero__eyebrow {
+  display: inline-block;
+  margin: 0 0 12px;
+  padding: 4px 14px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--fire-600);
+  background: var(--primary-light);
+  border: 1px solid rgb(232 89 12 / 0.2);
+  border-radius: 999px;
 }
 
 .hero__title {
-  font-size: 34px;
-  font-weight: 700;
-  letter-spacing: 2px;
-  text-shadow: 0 2px 8px rgb(64 40 16 / 0.25);
+  font-size: 40px;
+  font-weight: 800;
+  line-height: 1.25;
+  color: var(--text-primary);
+}
+
+.hero__title-accent {
+  background: linear-gradient(120deg, var(--fire-400) 10%, var(--earth-500) 90%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+@supports not ((-webkit-background-clip: text) or (background-clip: text)) {
+  .hero__title-accent {
+    background: none;
+    color: var(--fire-600);
+  }
 }
 
 .hero__subtitle {
-  margin: 14px 0 28px;
+  margin: 16px 0 28px;
   font-size: 15px;
   line-height: 1.8;
-  color: rgb(255 246 238 / 0.94);
+  color: var(--text-secondary);
 }
 
 .hero__search {
-  max-width: 640px;
-  margin: 0 auto;
+  max-width: 620px;
+}
+
+.hero__search :deep(.el-input__wrapper) {
+  background: #fff;
+  box-shadow: 0 6px 20px rgb(64 40 16 / 0.08);
 }
 
 .hero__keywords {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px 16px;
-  margin-top: 18px;
+  gap: 8px;
+  margin-top: 16px;
 }
 
 .hero__keywords a {
-  color: rgb(255 244 230 / 0.92);
+  display: inline-block;
+  padding: 3px 12px;
   font-size: 13px;
-  padding: 2px 6px;
+  color: var(--text-secondary);
+  background: rgb(255 255 255 / 0.7);
+  border: 1px solid var(--sand-200);
+  border-radius: 999px;
+  transition: color 0.2s, border-color 0.2s, background 0.2s;
 }
 
 .hero__keywords a:hover {
-  color: #fff;
-  text-decoration: underline;
+  color: var(--fire-600);
+  background: var(--primary-light);
+  border-color: var(--fire-400);
 }
 
-/* 平台统计条 */
+/* 平台统计：白色卡片 */
 .hero__stats {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 8px;
-  max-width: 640px;
-  margin: 32px auto 0;
-  padding: 20px 8px;
-  background: rgb(255 255 255 / 0.12);
-  border: 1px solid rgb(255 255 255 / 0.18);
+  max-width: 620px;
+  margin: 28px 0 0;
+  padding: 18px 8px;
+  background: #fff;
+  border: 1px solid var(--sand-200);
   border-radius: var(--radius-lg);
-  backdrop-filter: blur(4px);
+  box-shadow: 0 8px 24px rgb(64 40 16 / 0.06);
 }
 
 .hero__stat {
@@ -342,7 +436,7 @@ onBeforeUnmount(() => cancelAnimationFrame(statsRaf))
 
 .hero__stat dt {
   font-size: 12px;
-  color: rgb(255 246 238 / 0.82);
+  color: var(--text-tertiary);
   margin-bottom: 4px;
 }
 
@@ -350,11 +444,112 @@ onBeforeUnmount(() => cancelAnimationFrame(statsRaf))
   margin: 0;
   font-size: 24px;
   font-weight: 700;
+  color: var(--fire-600);
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.5px;
 }
 
-/* 通用区块 */
+/* ---------------- 浮动信息卡插画 ---------------- */
+
+.hero__visual {
+  position: relative;
+  min-height: 300px;
+  display: none;
+}
+
+.float-card {
+  position: absolute;
+  width: 240px;
+  padding: 16px;
+  background: #fff;
+  border: 1px solid var(--sand-200);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 12px 32px rgb(64 40 16 / 0.1);
+}
+
+.float-card--notice {
+  top: 0;
+  left: 8%;
+  animation: card-float 6s ease-in-out infinite alternate;
+}
+
+.float-card--calendar {
+  top: 96px;
+  right: 0;
+  animation: card-float 7.5s ease-in-out 0.6s infinite alternate;
+}
+
+.float-card--subscribe {
+  bottom: 0;
+  left: 20%;
+  animation: card-float 8.5s ease-in-out 1.2s infinite alternate;
+}
+
+.float-card__head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.float-card__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--fire-400);
+}
+
+.float-card__title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.float-card__chip {
+  margin-left: auto;
+  padding: 1px 8px;
+  font-size: 11px;
+  color: var(--type-institution);
+  background: color-mix(in srgb, var(--type-institution) 10%, #fff);
+  border-radius: 999px;
+}
+
+.float-card__bar {
+  display: block;
+  height: 8px;
+  margin-top: 8px;
+  background: var(--sand-100);
+  border-radius: 999px;
+}
+
+.float-card__grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+}
+
+.float-card__cell {
+  height: 18px;
+  border-radius: 4px;
+  background: var(--sand-100);
+}
+
+.float-card__cell.is-hot {
+  background: linear-gradient(135deg, var(--fire-400), var(--earth-500));
+}
+
+.float-card__pill {
+  display: inline-block;
+  margin-top: 12px;
+  padding: 3px 12px;
+  font-size: 12px;
+  color: var(--fire-600);
+  background: var(--primary-light);
+  border-radius: 999px;
+}
+
+/* ---------------- 通用区块 ---------------- */
+
 .home-section {
   margin-top: 32px;
 }
@@ -401,17 +596,15 @@ onBeforeUnmount(() => cancelAnimationFrame(statsRaf))
     transition: none;
   }
 
-  .hero__inner > * {
-    animation: none;
-  }
-
-  .hero::before,
-  .hero::after {
+  .hero__content > *,
+  .hero__glow,
+  .float-card {
     animation: none;
   }
 }
 
-/* 覆盖范围卡片 */
+/* ---------------- 覆盖范围卡片 ---------------- */
+
 .scope-grid {
   display: grid;
   grid-template-columns: 1fr;
@@ -482,7 +675,8 @@ onBeforeUnmount(() => cancelAnimationFrame(statsRaf))
   color: var(--text-tertiary);
 }
 
-/* 平台能力卡片 */
+/* ---------------- 平台能力卡片 ---------------- */
+
 .ability-grid {
   display: grid;
   grid-template-columns: 1fr;
@@ -543,7 +737,8 @@ onBeforeUnmount(() => cancelAnimationFrame(statsRaf))
   color: var(--fire-500);
 }
 
-/* 合规声明条 */
+/* ---------------- 合规声明条 ---------------- */
+
 .compliance-strip {
   display: flex;
   align-items: center;
@@ -571,6 +766,8 @@ onBeforeUnmount(() => cancelAnimationFrame(statsRaf))
   line-height: 1.7;
 }
 
+/* ---------------- 响应式 ---------------- */
+
 @media (min-width: 640px) {
   .scope-grid {
     grid-template-columns: repeat(2, 1fr);
@@ -582,6 +779,15 @@ onBeforeUnmount(() => cancelAnimationFrame(statsRaf))
 }
 
 @media (min-width: 992px) {
+  .hero__inner {
+    grid-template-columns: 1.1fr 0.9fr;
+    gap: 48px;
+  }
+
+  .hero__visual {
+    display: block;
+  }
+
   .scope-grid {
     grid-template-columns: repeat(5, 1fr);
   }
@@ -589,11 +795,11 @@ onBeforeUnmount(() => cancelAnimationFrame(statsRaf))
 
 @media (max-width: 575px) {
   .hero {
-    padding: 56px 0 44px;
+    padding: 48px 0 40px;
   }
 
   .hero__title {
-    font-size: 26px;
+    font-size: 28px;
   }
 
   .hero__stats {

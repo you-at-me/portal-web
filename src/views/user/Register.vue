@@ -1,9 +1,9 @@
 <script setup lang="ts">
-/** 注册页：手机号或邮箱 + 算术人机校验弹窗 + 短信验证码 + 密码（方案 6.2 / 6.4） */
-import { computed, nextTick, onMounted, reactive, ref } from 'vue'
+/** 注册页：手机号或邮箱 + 滑动安全验证 + 短信验证码 + 密码（方案 6.2 / 6.4） */
+import { computed, nextTick, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { Refresh } from '@element-plus/icons-vue'
+import { ArrowRight, CircleCheck } from '@element-plus/icons-vue'
 import { authApi } from '@/api/auth'
 import { useUserStore } from '@/stores/user'
 
@@ -25,77 +25,6 @@ let countdownTimer: ReturnType<typeof setInterval> | undefined
 
 const isEmail = computed(() => form.account.includes('@'))
 const accountPlaceholder = '手机号或邮箱'
-
-// ---------------- 算术人机校验（加减乘除） ----------------
-
-type MathOp = '+' | '-' | '×' | '÷'
-const mathCaptcha = reactive({ a: 0, b: 0, op: '+' as MathOp, result: 0 })
-const mathAnswer = ref('')
-const mathDialogVisible = ref(false)
-const sendingCaptcha = ref(false)
-const mathError = ref('')
-const mathInputRef = ref<{ focus?: () => void }>()
-
-function randomInt(min: number, max: number): number {
-  return Math.floor(Math.random() * (max - min + 1)) + min
-}
-
-function generateMathCaptcha() {
-  const ops: MathOp[] = ['+', '-', '×', '÷']
-  const op = ops[randomInt(0, 3)]
-  let a = 0
-  let b = 0
-  let result = 0
-  switch (op) {
-    case '+':
-      a = randomInt(1, 20)
-      b = randomInt(1, 20)
-      result = a + b
-      break
-    case '-':
-      a = randomInt(5, 20)
-      b = randomInt(1, a) // 保证结果非负
-      result = a - b
-      break
-    case '×':
-      a = randomInt(2, 9)
-      b = randomInt(2, 9)
-      result = a * b
-      break
-    case '÷':
-      b = randomInt(2, 9)
-      result = randomInt(2, 9)
-      a = b * result // 保证整除
-      break
-  }
-  Object.assign(mathCaptcha, { a, b, op, result })
-  mathAnswer.value = ''
-  mathError.value = ''
-}
-
-/** 打开人机验证弹窗（换题 + 清空 + 聚焦输入框） */
-function openMathDialog() {
-  generateMathCaptcha()
-  mathDialogVisible.value = true
-  void nextTick(() => mathInputRef.value?.focus?.())
-}
-
-/** 校验算术答案；错误时弹窗内提示并自动换题 */
-function verifyMathCaptcha(): boolean {
-  if (!mathAnswer.value.trim()) {
-    mathError.value = '请输入计算结果'
-    return false
-  }
-  if (Number(mathAnswer.value.trim()) !== mathCaptcha.result) {
-    // 换题（generateMathCaptcha 会清空答案与错误），再给出错误提示
-    generateMathCaptcha()
-    mathError.value = '答案不正确，已为你换一道新题'
-    return false
-  }
-  return true
-}
-
-onMounted(generateMathCaptcha)
 
 function validateAccount(_rule: unknown, value: string, callback: (err?: Error) => void) {
   if (!value) return callback(new Error('请输入手机号或邮箱'))
@@ -127,7 +56,86 @@ const rules = {
   ],
 }
 
-/** 点击「获取验证码」：先校验账号格式，再弹出人机验证 */
+// ---------------- 滑动安全验证 ----------------
+
+const HANDLE_SIZE = 44
+const verifyDialogVisible = ref(false)
+const sendingCaptcha = ref(false)
+/** 滑块进度：0（最左）~ 1（最右） */
+const slideProgress = ref(0)
+const slideVerified = ref(false)
+const slideError = ref('')
+const isDragging = ref(false)
+const slideTrackRef = ref<HTMLElement>()
+const slideHandleRef = ref<HTMLButtonElement>()
+let dragStartX = 0
+
+function slideMaxOffset(): number {
+  const width = slideTrackRef.value?.clientWidth ?? 0
+  return Math.max(width - HANDLE_SIZE, 1)
+}
+
+function resetSlide() {
+  slideProgress.value = 0
+  slideVerified.value = false
+  slideError.value = ''
+  isDragging.value = false
+}
+
+/** 打开验证弹窗（复位 + 聚焦滑块，便于键盘操作） */
+function openVerifyDialog() {
+  resetSlide()
+  verifyDialogVisible.value = true
+  void nextTick(() => slideHandleRef.value?.focus())
+}
+
+function onPointerDown(event: PointerEvent) {
+  if (slideVerified.value || sendingCaptcha.value) return
+  isDragging.value = true
+  dragStartX = event.clientX
+  slideError.value = ''
+  // 捕获指针：手指/鼠标移出滑块后仍能继续接收 move/up
+  ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
+}
+
+function onPointerMove(event: PointerEvent) {
+  if (!isDragging.value) return
+  const next = (event.clientX - dragStartX) / slideMaxOffset()
+  slideProgress.value = Math.min(Math.max(next, 0), 1)
+}
+
+function onPointerUp() {
+  if (!isDragging.value) return
+  isDragging.value = false
+  if (slideProgress.value >= 0.92) {
+    void completeSlideVerify()
+  } else {
+    slideProgress.value = 0
+    slideError.value = '请按住滑块并拖动到最右侧'
+  }
+}
+
+/** 滑动到位（或键盘确认）后才发送短信验证码 */
+async function completeSlideVerify() {
+  if (slideVerified.value || sendingCaptcha.value) return
+  slideProgress.value = 1
+  slideVerified.value = true
+  sendingCaptcha.value = true
+  try {
+    const result = await authApi.sendCaptcha(form.account.trim())
+    // 开发环境直接提示固定验证码（方案 5.3.1）
+    ElMessage.success(result.mockCode ? `验证成功，验证码已发送（开发环境验证码：${result.mockCode}）` : '验证成功，验证码已发送')
+    verifyDialogVisible.value = false
+    startCountdown()
+  } catch {
+    resetSlide()
+    slideError.value = '验证码发送失败，请重新滑动验证后重试'
+  } finally {
+    sendingCaptcha.value = false
+  }
+}
+
+/** 点击「获取验证码」：先校验账号格式，再弹出滑动验证 */
 async function handleRequestCaptcha() {
   if (!form.account) {
     ElMessage.warning('请先输入手机号或邮箱')
@@ -135,7 +143,7 @@ async function handleRequestCaptcha() {
   }
   const accountValid = await formRef.value?.validateField('account').then(() => true).catch(() => false)
   if (!accountValid) return
-  openMathDialog()
+  openVerifyDialog()
 }
 
 function startCountdown() {
@@ -147,23 +155,6 @@ function startCountdown() {
       countdownTimer = undefined
     }
   }, 1000)
-}
-
-/** 人机验证通过后才发送短信验证码 */
-async function confirmMathCaptcha() {
-  if (!verifyMathCaptcha()) return
-  sendingCaptcha.value = true
-  try {
-    const result = await authApi.sendCaptcha(form.account.trim())
-    // 开发环境直接提示固定验证码（方案 5.3.1）
-    ElMessage.success(result.mockCode ? `验证码已发送（开发环境验证码：${result.mockCode}）` : '验证码已发送')
-    mathDialogVisible.value = false
-    startCountdown()
-  } catch {
-    /* 拦截器已提示 */
-  } finally {
-    sendingCaptcha.value = false
-  }
 }
 
 async function handleRegister() {
@@ -225,44 +216,47 @@ async function handleRegister() {
       </p>
     </div>
 
-    <!-- 人机验证弹窗：点击「获取验证码」后弹出，验证通过才发送短信 -->
+    <!-- 滑动安全验证：点击「获取验证码」后弹出，验证通过才发送短信 -->
     <el-dialog
-      v-model="mathDialogVisible"
+      v-model="verifyDialogVisible"
       title="安全验证"
-      width="380px"
+      width="400px"
       align-center
       :close-on-click-modal="false"
       append-to-body
-      @closed="mathError = ''"
+      @closed="slideError = ''"
     >
-      <p class="math-dialog__tip">为保障你的账号安全，请先完成以下计算，验证通过后将发送短信验证码。</p>
-      <div class="math-dialog__row">
-        <span class="math-dialog__question" aria-hidden="true">
-          {{ mathCaptcha.a }} {{ mathCaptcha.op }} {{ mathCaptcha.b }} =
-        </span>
-        <el-input
-          ref="mathInputRef"
-          v-model="mathAnswer"
-          placeholder="请输入结果"
-          maxlength="4"
-          inputmode="numeric"
-          aria-label="算术题计算结果"
-          aria-describedby="math-dialog-error"
-          @keyup.enter="confirmMathCaptcha"
-        />
-        <el-button
-          :icon="Refresh"
-          circle
-          aria-label="换一道题"
-          title="换一题"
-          @click="generateMathCaptcha"
-        />
+      <p class="slide-verify__tip">请完成滑动验证，验证通过后将发送短信验证码</p>
+
+      <div
+        ref="slideTrackRef"
+        class="slide-verify"
+        :class="{ 'is-dragging': isDragging, 'is-verified': slideVerified }"
+      >
+        <span class="slide-verify__fill" :style="{ width: `calc(${HANDLE_SIZE}px + (100% - ${HANDLE_SIZE + 4}px) * ${slideProgress} + 2px)` }" />
+        <span class="slide-verify__text">{{ slideVerified ? '验证成功' : '按住滑块，拖动到最右侧' }}</span>
+        <button
+          ref="slideHandleRef"
+          type="button"
+          class="slide-verify__handle"
+          :style="{ left: `calc(2px + (100% - ${HANDLE_SIZE + 4}px) * ${slideProgress})` }"
+          :disabled="slideVerified || sendingCaptcha"
+          aria-label="按住滑块拖动到最右侧完成验证；也可按回车键完成验证"
+          @pointerdown="onPointerDown"
+          @pointermove="onPointerMove"
+          @pointerup="onPointerUp"
+          @pointercancel="onPointerUp"
+          @keydown.enter.prevent="completeSlideVerify"
+          @keydown.space.prevent="completeSlideVerify"
+        >
+          <el-icon :size="18" aria-hidden="true">
+            <CircleCheck v-if="slideVerified" />
+            <ArrowRight v-else />
+          </el-icon>
+        </button>
       </div>
-      <p v-if="mathError" id="math-dialog-error" class="math-dialog__error" role="alert">{{ mathError }}</p>
-      <template #footer>
-        <el-button @click="mathDialogVisible = false">取消</el-button>
-        <el-button type="primary" :loading="sendingCaptcha" @click="confirmMathCaptcha">验证并发送</el-button>
-      </template>
+
+      <p v-if="slideError" class="slide-verify__error" role="alert">{{ slideError }}</p>
     </el-dialog>
   </div>
 </template>
@@ -297,49 +291,6 @@ async function handleRegister() {
   width: 100%;
 }
 
-/* 人机验证弹窗 */
-.math-dialog__tip {
-  margin: 0 0 16px;
-  font-size: 13px;
-  color: var(--text-secondary);
-  line-height: 1.7;
-}
-
-.math-dialog__row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.math-dialog__question {
-  flex-shrink: 0;
-  min-width: 100px;
-  height: 40px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 17px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 2px;
-  color: var(--fire-600);
-  background: var(--primary-light);
-  border: 1px dashed var(--fire-400);
-  border-radius: var(--radius-md);
-  user-select: none;
-}
-
-.math-dialog__row :deep(.el-input) {
-  flex: 1;
-  min-width: 0;
-}
-
-.math-dialog__error {
-  margin: 10px 0 0;
-  font-size: 12px;
-  color: var(--danger);
-}
-
 .auth-card__submit {
   width: 100%;
   margin-top: 4px;
@@ -350,5 +301,92 @@ async function handleRegister() {
   text-align: center;
   font-size: 14px;
   color: var(--text-secondary);
+}
+
+/* ---------------- 滑动安全验证 ---------------- */
+
+.slide-verify__tip {
+  margin: 0 0 16px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  line-height: 1.7;
+}
+
+.slide-verify {
+  position: relative;
+  height: 48px;
+  background: var(--sand-100);
+  border: 1px solid var(--border-color);
+  border-radius: 999px;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.slide-verify__fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: linear-gradient(90deg, var(--fire-400), var(--earth-500));
+  opacity: 0.85;
+  transition: width 0.15s ease-out;
+}
+
+.slide-verify.is-dragging .slide-verify__fill,
+.slide-verify.is-dragging .slide-verify__handle {
+  transition: none; /* 拖拽中即时跟手 */
+}
+
+.slide-verify.is-verified .slide-verify__fill {
+  background: var(--success);
+  opacity: 1;
+}
+
+.slide-verify__text {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  color: var(--text-secondary);
+  pointer-events: none;
+}
+
+.slide-verify.is-verified .slide-verify__text {
+  color: #fff;
+  font-weight: 600;
+}
+
+.slide-verify__handle {
+  position: absolute;
+  top: 2px;
+  width: 44px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #fff;
+  color: var(--fire-500);
+  border: 1px solid var(--border-color);
+  border-radius: 50%;
+  box-shadow: var(--shadow-sm);
+  cursor: grab;
+  touch-action: none; /* 阻止移动端滚动手势抢占拖拽 */
+  transition: left 0.15s ease-out, color 0.2s;
+}
+
+.slide-verify__handle:active {
+  cursor: grabbing;
+}
+
+.slide-verify.is-verified .slide-verify__handle {
+  cursor: default;
+  color: var(--success);
+}
+
+.slide-verify__error {
+  margin: 10px 0 0;
+  font-size: 12px;
+  color: var(--danger);
 }
 </style>
