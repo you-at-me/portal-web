@@ -208,11 +208,8 @@ onBeforeUnmount(() => cancelAnimationFrame(statsRaf))
       <section v-if="homeData?.hotKeywords.length" class="container keyword-strip reveal" aria-label="热门搜索词">
         <span class="keyword-strip__label">热门搜索</span>
         <ul class="keyword-strip__chips">
-          <li
-            v-for="(kw, index) in homeData.hotKeywords.slice(0, 10)"
-            :key="kw"
-            :style="{ '--stagger-delay': `${Math.min(index, 9) * 40}ms` }"
-          >
+          <li v-for="(kw, index) in homeData.hotKeywords.slice(0, 10)" :key="kw"
+            :style="{ '--stagger-delay': `${Math.min(index, 9) * 40}ms` }">
             <RouterLink :to="{ path: '/list', query: { keyword: kw } }">{{ kw }}</RouterLink>
           </li>
         </ul>
@@ -225,20 +222,17 @@ onBeforeUnmount(() => cancelAnimationFrame(statsRaf))
           <p class="home-section__desc">汇聚全国公开渠道发布的招聘公告，分类清晰、来源可溯</p>
         </header>
         <div class="scope-grid">
-          <RouterLink
-            v-for="t in scopeCards"
-            :key="t.value"
-            :to="listLink(t.value)"
-            class="scope-card"
-            :style="{ '--card-color': t.color }"
-          >
+          <RouterLink v-for="t in scopeCards" :key="t.value" :to="listLink(t.value)" class="scope-card"
+            :style="{ '--card-color': t.color }">
             <span class="scope-card__dot" aria-hidden="true" />
             <div class="scope-card__body">
               <h3 class="scope-card__name">{{ t.label }}</h3>
               <p class="scope-card__desc">{{ t.description }}</p>
             </div>
             <span v-if="homeData" class="scope-card__count">{{ homeData.typeCounts[t.value] }} 条在招</span>
-            <el-icon class="scope-card__arrow" aria-hidden="true"><ArrowRight /></el-icon>
+            <el-icon class="scope-card__arrow" aria-hidden="true">
+              <ArrowRight />
+            </el-icon>
           </RouterLink>
         </div>
       </section>
@@ -252,13 +246,17 @@ onBeforeUnmount(() => cancelAnimationFrame(statsRaf))
         <div class="ability-grid">
           <article v-for="cap in capabilityCards" :key="cap.title" class="ability-card">
             <span class="ability-card__icon" aria-hidden="true">
-              <el-icon :size="26"><component :is="cap.icon" /></el-icon>
+              <el-icon :size="26">
+                <component :is="cap.icon" />
+              </el-icon>
             </span>
             <h3 class="ability-card__title">{{ cap.title }}</h3>
             <p class="ability-card__desc">{{ cap.desc }}</p>
             <RouterLink :to="cap.link" class="ability-card__link">
               {{ cap.linkText }}
-              <el-icon :size="14" aria-hidden="true"><ArrowRight /></el-icon>
+              <el-icon :size="14" aria-hidden="true">
+                <ArrowRight />
+              </el-icon>
             </RouterLink>
           </article>
         </div>
@@ -284,7 +282,7 @@ onBeforeUnmount(() => cancelAnimationFrame(statsRaf))
   position: relative;
   overflow: hidden;
   background: linear-gradient(180deg, #fffdf9 0%, #fff4e8 100%);
-  padding: 64px 0 56px;
+  padding: 64px 0 72px; /* 底部留白供数据带上浮压边 */
   border-bottom: 1px solid var(--sand-200);
 }
 
@@ -326,18 +324,35 @@ onBeforeUnmount(() => cancelAnimationFrame(statsRaf))
 }
 
 @keyframes blob-float {
-  from { transform: translate3d(0, 0, 0); }
-  to { transform: translate3d(-28px, 20px, 0); }
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+
+  to {
+    transform: translate3d(-28px, 20px, 0);
+  }
 }
 
 @keyframes hero-in {
-  from { opacity: 0; transform: translateY(20px); }
-  to { opacity: 1; transform: none; }
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 @keyframes card-float {
-  from { transform: translate3d(0, 0, 0); }
-  to { transform: translate3d(0, -10px, 0); }
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+
+  to {
+    transform: translate3d(0, -10px, 0);
+  }
 }
 
 .hero__inner {
@@ -349,13 +364,21 @@ onBeforeUnmount(() => cancelAnimationFrame(statsRaf))
   align-items: center;
 }
 
-.hero__content > * {
+.hero__content>* {
   animation: hero-in 0.7s var(--ease-out) backwards;
 }
 
-.hero__title { animation-delay: 0.12s; }
-.hero__subtitle { animation-delay: 0.22s; }
-.hero__search { animation-delay: 0.32s; }
+.hero__title {
+  animation-delay: 0.12s;
+}
+
+.hero__subtitle {
+  animation-delay: 0.22s;
+}
+
+.hero__search {
+  animation-delay: 0.32s;
+}
 
 .hero__title {
   font-size: 40px;
@@ -395,18 +418,29 @@ onBeforeUnmount(() => cancelAnimationFrame(statsRaf))
   box-shadow: 0 6px 20px rgb(64 40 16 / 0.08);
 }
 
-/* ---------------- 平台数据带（下半段） ---------------- */
+/* ---------------- 平台数据带（上浮压住 Hero 底边的悬浮卡） ---------------- */
+
+/* 首页顶部不留白，让数据带与 Hero 无缝层叠 */
+.page--home {
+  padding-top: 0;
+}
+
+.stats-band {
+  position: relative;
+  z-index: 1;
+  margin-top: -44px;
+}
 
 .stats-band__grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 8px;
   margin: 0;
-  padding: 24px 16px;
+  padding: 28px 16px;
   background: var(--bg-card);
   border: 1px solid var(--sand-200);
   border-radius: var(--radius-lg);
-  box-shadow: 0 8px 24px rgb(64 40 16 / 0.06);
+  box-shadow: 0 12px 32px rgb(64 40 16 / 0.1);
 }
 
 .stats-band__item {
@@ -414,16 +448,18 @@ onBeforeUnmount(() => cancelAnimationFrame(statsRaf))
   position: relative;
 }
 
-/* 分隔竖线（首列除外） */
-.stats-band__item + .stats-band__item::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  height: 28px;
-  width: 1px;
-  background: var(--sand-200);
+/* 分隔竖线：仅桌面端四列布局显示（移动端两列换行后不适用） */
+@media (min-width: 640px) {
+  .stats-band__item + .stats-band__item::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 50%;
+    transform: translateY(-50%);
+    height: 28px;
+    width: 1px;
+    background: var(--sand-200);
+  }
 }
 
 .stats-band__item dt {
@@ -441,18 +477,14 @@ onBeforeUnmount(() => cancelAnimationFrame(statsRaf))
   letter-spacing: 0.5px;
 }
 
-/* ---------------- 热门搜索词条 ---------------- */
+/* ---------------- 热门搜索词条（轻量行内布局，无外框） ---------------- */
 
 .keyword-strip {
   display: flex;
-  align-items: center;
-  gap: 14px;
-  margin-top: 16px;
-  padding: 14px 20px;
-  background: var(--bg-card);
-  border: 1px solid var(--sand-200);
-  border-radius: 999px;
-  box-shadow: var(--shadow-sm);
+  align-items: baseline;
+  gap: 8px 16px;
+  margin-top: 24px;
+  padding: 0 4px;
   flex-wrap: wrap;
 }
 
@@ -460,18 +492,18 @@ onBeforeUnmount(() => cancelAnimationFrame(statsRaf))
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-size: 13px;
+  gap: 8px;
+  font-size: 14px;
   font-weight: 600;
-  color: var(--fire-600);
+  color: var(--text-primary);
 }
 
 .keyword-strip__label::before {
   content: '';
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--fire-400);
+  width: 4px;
+  height: 14px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, var(--fire-400), var(--earth-500));
 }
 
 .keyword-strip__chips {
@@ -495,13 +527,13 @@ onBeforeUnmount(() => cancelAnimationFrame(statsRaf))
 
 .keyword-strip__chips a {
   display: inline-block;
-  padding: 4px 14px;
+  padding: 5px 16px;
   font-size: 13px;
   color: var(--text-secondary);
-  background: var(--sand-100);
-  border: 1px solid transparent;
+  background: var(--bg-card);
+  border: 1px solid var(--sand-200);
   border-radius: 999px;
-  transition: color 0.2s, background 0.2s, border-color 0.2s, transform 0.2s;
+  transition: color 0.2s, background 0.2s, border-color 0.2s, transform 0.2s, box-shadow 0.2s;
 }
 
 .keyword-strip__chips a:hover {
@@ -509,6 +541,7 @@ onBeforeUnmount(() => cancelAnimationFrame(statsRaf))
   background: var(--primary-light);
   border-color: var(--fire-400);
   transform: translateY(-1px);
+  box-shadow: var(--shadow-sm);
 }
 
 /* ---------------- 浮动信息卡插画 ---------------- */
@@ -658,7 +691,7 @@ onBeforeUnmount(() => cancelAnimationFrame(statsRaf))
     transition: none;
   }
 
-  .hero__content > *,
+  .hero__content>*,
   .hero__glow,
   .float-card {
     animation: none;
