@@ -4,6 +4,7 @@ import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { useUserStore } from '@/stores/user'
+import { ApiError } from '@/api/request'
 
 const router = useRouter()
 const route = useRoute()
@@ -28,8 +29,13 @@ async function handleLogin() {
     await userStore.login(account.value.trim(), password.value)
     ElMessage.success('登录成功')
     router.push((route.query.redirect as string) || '/')
-  } catch {
-    // 错误信息已由拦截器统一提示（Mock 抛 ApiError）
+  } catch (err) {
+    // 账号不存在 / 密码错误统一提示，避免泄露账号是否注册；按输入类型区分文案
+    if (err instanceof ApiError && err.code >= 400 && err.code < 500) {
+      ElMessage.error(account.value.includes('@') ? '邮箱或密码错误' : '手机号或密码错误')
+    } else {
+      ElMessage.error('登录失败，请稍后重试')
+    }
   } finally {
     loading.value = false
   }
@@ -57,6 +63,9 @@ async function handleLogin() {
         <el-form-item label="密码" prop="password" for="login-password">
           <el-input id="login-password" v-model="password" type="password" show-password placeholder="请输入密码" autocomplete="current-password" />
         </el-form-item>
+        <div class="auth-card__assist">
+          <RouterLink to="/forgot-password" class="auth-card__link">忘记密码？</RouterLink>
+        </div>
         <el-button type="primary" size="large" native-type="submit" class="auth-card__submit" :loading="loading">
           登录
         </el-button>
@@ -100,6 +109,22 @@ async function handleLogin() {
 .auth-card__submit {
   width: 100%;
   margin-top: 4px;
+}
+
+.auth-card__assist {
+  display: flex;
+  justify-content: flex-end;
+  margin: -8px 0 12px;
+}
+
+.auth-card__link {
+  font-size: 13px;
+  color: var(--fire-600);
+}
+
+.auth-card__link:hover {
+  color: var(--fire-500);
+  text-decoration: underline;
 }
 
 .auth-card__footer {

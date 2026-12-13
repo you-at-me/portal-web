@@ -20,7 +20,7 @@ const selectedDate = ref<string | null>(null)
 
 // 过滤条件
 const filterType = ref<InfoType | ''>('')
-const filterRegion = ref<{ provinceId?: number | null; cityId?: number | null; districtId?: number | null }>({})
+const filterRegion = ref<{ provinceId?: number | null; cityId?: number | null }>({})
 
 const uid = `calendar-${Math.random().toString(36).slice(2, 8)}`
 
@@ -47,7 +47,6 @@ const filteredDayMap = computed(() => {
       if (filterType.value && info.infoType !== filterType.value) return false
       if (filterRegion.value.provinceId && info.provinceId !== filterRegion.value.provinceId) return false
       if (filterRegion.value.cityId && info.cityId !== filterRegion.value.cityId) return false
-      if (filterRegion.value.districtId && info.districtId !== filterRegion.value.districtId) return false
       return true
     })
     if (infos.length) map.set(group.date, infos)

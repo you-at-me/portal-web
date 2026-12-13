@@ -7,17 +7,20 @@ import InfoCard from '@/components/InfoCard.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import RegionCascader from '@/components/RegionCascader.vue'
 import { portalApi } from '@/api/portal'
-import { useDict } from '@/composables/useDict'
+import { EDUCATION_OPTIONS } from '@/data/dicts'
 import { INFO_TYPES } from '@/utils/infoTypes'
-import type { InfoQuery, PageResult, RecruitmentInfo } from '@/types/api'
+import type { HotCity, InfoQuery, PageResult, RecruitmentInfo } from '@/types/api'
 
 const route = useRoute()
 const router = useRouter()
-const { items: educationOptions } = useDict('education')
+const educationOptions = EDUCATION_OPTIONS
 
 const loading = ref(true)
 const loadError = ref('')
 const pageData = ref<PageResult<RecruitmentInfo>>({ list: [], total: 0, pageNo: 1, pageSize: 10 })
+
+// 热门城市快捷筛选（自首页迁移至此，单选勾选语义）
+const hotCities = ref<HotCity[]>([])
 
 // 筛选状态（与 URL query 双向同步，支持分享/回退）
 const filters = reactive({
@@ -25,7 +28,6 @@ const filters = reactive({
   keyword: (route.query.keyword as string) || '',
   provinceId: route.query.provinceId ? Number(route.query.provinceId) : null,
   cityId: route.query.cityId ? Number(route.query.cityId) : null,
-  districtId: route.query.districtId ? Number(route.query.districtId) : null,
   education: '',
   publishRange: [] as string[],
   deadlineRange: [] as string[],
@@ -36,11 +38,10 @@ const pageNo = ref(Number(route.query.pageNo) || 1)
 const pageSize = ref(10)
 
 const regionModel = computed({
-  get: () => ({ provinceId: filters.provinceId, cityId: filters.cityId, districtId: filters.districtId }),
+  get: () => ({ provinceId: filters.provinceId, cityId: filters.cityId }),
   set: (val) => {
     filters.provinceId = val.provinceId ?? null
     filters.cityId = val.cityId ?? null
-    filters.districtId = val.districtId ?? null
   },
 })
 
@@ -58,7 +59,6 @@ async function fetchList() {
       infoType: filters.infoType as InfoQuery['infoType'],
       provinceId: filters.provinceId,
       cityId: filters.cityId,
-      districtId: filters.districtId,
       education: filters.education || undefined,
       keyword: filters.keyword || undefined,
       publishStart: filters.publishRange[0],
@@ -76,6 +76,7 @@ async function fetchList() {
         infoType: filters.infoType || undefined,
         keyword: filters.keyword || undefined,
         provinceId: filters.provinceId || undefined,
+        cityId: filters.cityId || undefined,
         pageNo: pageNo.value > 1 ? pageNo.value : undefined,
       },
     })
@@ -95,7 +96,6 @@ function resetFilters() {
   filters.sort = 'newest'
   filters.provinceId = null
   filters.cityId = null
-  filters.districtId = null
   pageNo.value = 1
 }
 
@@ -107,7 +107,6 @@ watch(
     filters.education,
     filters.provinceId,
     filters.cityId,
-    filters.districtId,
     filters.publishRange,
     filters.deadlineRange,
     filters.sort,
@@ -124,7 +123,21 @@ watch(pageSize, () => {
   void fetchList()
 })
 
-onMounted(fetchList)
+/** 点击热门城市：再次点击同一城市取消勾选 */
+function toggleHotCity(cityId: number) {
+  filters.cityId = filters.cityId === cityId ? null : cityId
+}
+
+onMounted(async () => {
+  void fetchList()
+  // 热门城市数据复用首页聚合接口
+  try {
+    const home = await portalApi.getHome()
+    hotCities.value = home.hotCities
+  } catch {
+    /* 热门城市为辅助功能，失败静默 */
+  }
+})
 
 const activeMobileFilter = ref(false)
 </script>
@@ -159,6 +172,24 @@ const activeMobileFilter = ref(false)
           <RegionCascader v-model="regionModel" />
         </fieldset>
 
+        <fieldset v-if="hotCities.length" class="list-filter__group">
+          <legend>热门城市</legend>
+          <div class="hot-cities" role="group" aria-label="热门城市快捷筛选">
+            <button
+              v-for="city in hotCities"
+              :key="city.cityId"
+              type="button"
+              class="hot-cities__chip"
+              :class="{ 'is-active': filters.cityId === city.cityId }"
+              :aria-pressed="filters.cityId === city.cityId"
+              @click="toggleHotCity(city.cityId)"
+            >
+              {{ city.name.replace(/市$/, '') }}
+              <span class="hot-cities__count">{{ city.count }}</span>
+            </button>
+          </div>
+        </fieldset>
+
         <fieldset class="list-filter__group">
           <legend>发布时间</legend>
           <el-date-picker
@@ -189,7 +220,14 @@ const activeMobileFilter = ref(false)
 
         <fieldset class="list-filter__group">
           <legend>学历要求</legend>
-          <el-select v-model="filters.education" placeholder="全部学历" clearable class="list-filter__select" aria-label="学历要求">
+          <el-select
+            v-model="filters.education"
+            placeholder="如：本科、大专、不限"
+            clearable
+            filterable
+            class="list-filter__select"
+            aria-label="学历要求，可输入关键字过滤"
+          >
             <el-option v-for="item in educationOptions" :key="item.itemValue" :label="item.itemLabel" :value="item.itemValue" />
           </el-select>
         </fieldset>
@@ -259,22 +297,46 @@ const activeMobileFilter = ref(false)
 }
 
 .list-filter__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   font-size: 15px;
   font-weight: 600;
-  margin-bottom: 12px;
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.list-filter__title::before {
+  content: '';
+  width: 4px;
+  height: 16px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, var(--fire-400), var(--earth-500));
 }
 
 .list-filter__group {
   border: none;
   padding: 0;
-  margin: 0 0 16px;
+  margin: 0 0 18px;
 }
 
 .list-filter__group legend {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   font-size: 13px;
   color: var(--text-secondary);
   padding: 0;
   margin-bottom: 8px;
+}
+
+.list-filter__group legend::before {
+  content: '';
+  width: 3px;
+  height: 11px;
+  border-radius: 2px;
+  background: var(--fire-400);
 }
 
 .list-filter__date,
@@ -282,8 +344,66 @@ const activeMobileFilter = ref(false)
   width: 100%;
 }
 
+/* 修复：日期区间选择器默认固定宽度（350px）超出 280px 侧栏导致错位/溢出 */
+.list-filter__group :deep(.el-date-editor--daterange),
+.list-filter__group :deep(.el-date-editor--monthrange) {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.list-filter__group :deep(.el-date-editor .el-range-input) {
+  width: 38%;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
 .list-filter__reset {
   width: 100%;
+  margin-top: 4px;
+}
+
+/* 热门城市快捷勾选（单选语义，与地区联动选择器共享 cityId） */
+.hot-cities {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.hot-cities__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-family: inherit;
+  color: var(--text-secondary);
+  background: var(--sand-100);
+  border: 1px solid transparent;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.hot-cities__chip:hover {
+  color: var(--fire-600);
+  background: var(--primary-light);
+}
+
+.hot-cities__chip.is-active {
+  color: #fff;
+  background: var(--fire-500);
+  border-color: var(--fire-500);
+}
+
+.hot-cities__chip.is-active .hot-cities__count {
+  color: rgb(255 244 230 / 0.85);
+}
+
+.hot-cities__count {
+  font-size: 11px;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
 }
 
 .list-main__toolbar {
@@ -319,6 +439,12 @@ const activeMobileFilter = ref(false)
 @media (min-width: 992px) {
   .list-layout {
     grid-template-columns: 280px 1fr;
+  }
+
+  /* 桌面端筛选栏随页面滚动固定在视口内 */
+  .list-filter {
+    position: sticky;
+    top: calc(var(--header-height) + 16px);
   }
 }
 

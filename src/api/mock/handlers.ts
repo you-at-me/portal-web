@@ -11,9 +11,12 @@ import {
   addFeedback,
   announcements,
   checkCaptcha,
+  clearFavorites,
+  consumeCaptcha,
   currentUserId,
   createUser,
   dictItems,
+  findRegion,
   findUserByAccount,
   getFavorites,
   getNotifications,
@@ -30,6 +33,7 @@ import {
   revokeToken,
   saveCaptcha,
   saveSubscription,
+  updatePassword,
 } from './db'
 import { TOKEN_KEY } from '../request'
 
@@ -68,6 +72,7 @@ const routes: RouteDef[] = [
   // ---- 需登录接口 ----
   { method: 'POST', pattern: /^\/portal\/favorites\/(\d+)$/, paramNames: ['infoId'], auth: true, handler: handleAddFavorite },
   { method: 'DELETE', pattern: /^\/portal\/favorites\/(\d+)$/, paramNames: ['infoId'], auth: true, handler: handleRemoveFavorite },
+  { method: 'DELETE', pattern: /^\/portal\/favorites$/, paramNames: [], auth: true, handler: handleClearFavorites },
   { method: 'GET', pattern: /^\/portal\/favorites$/, paramNames: [], auth: true, handler: handleFavorites },
   { method: 'GET', pattern: /^\/portal\/subscription$/, paramNames: [], auth: true, handler: handleGetSubscription },
   { method: 'PUT', pattern: /^\/portal\/subscription$/, paramNames: [], auth: true, handler: handleSaveSubscription },
@@ -77,6 +82,8 @@ const routes: RouteDef[] = [
 
   // ---- 认证 ----
   { method: 'POST', pattern: /^\/auth\/captcha\/send$/, paramNames: [], handler: handleSendCaptcha },
+  { method: 'POST', pattern: /^\/auth\/captcha\/verify$/, paramNames: [], handler: handleVerifyCaptcha },
+  { method: 'POST', pattern: /^\/auth\/password\/reset$/, paramNames: [], handler: handleResetPassword },
   { method: 'POST', pattern: /^\/auth\/register$/, paramNames: [], handler: handleRegister },
   { method: 'POST', pattern: /^\/auth\/login$/, paramNames: [], handler: handleLogin },
   { method: 'POST', pattern: /^\/auth\/logout$/, paramNames: [], handler: handleLogout },
@@ -91,17 +98,36 @@ function handleHome() {
     types.map((t) => [t, recruitmentInfos.filter((i) => i.infoType === t).slice(0, 6)]),
   ) as Record<(typeof types)[number], RecruitmentInfo[]>
 
-  const hotRegions = regionTree
-    .map((province) => ({
-      provinceId: province.id,
-      name: province.name,
-      count: recruitmentInfos.filter((i) => i.provinceId === province.id).length,
-    }))
-    .filter((r) => r.count > 0)
+  // 热门城市：按城市聚合信息量，取 TOP 8
+  const cityMap = new Map<number, { cityId: number; provinceId: number; name: string; count: number }>()
+  for (const info of recruitmentInfos) {
+    if (!info.cityId) continue
+    const entry = cityMap.get(info.cityId) ?? {
+      cityId: info.cityId,
+      provinceId: info.provinceId ?? 0,
+      name: '',
+      count: 0,
+    }
+    entry.count += 1
+    cityMap.set(info.cityId, entry)
+  }
+  const hotCities = [...cityMap.values()]
+    .map((city) => ({ ...city, name: findRegion(city.cityId)?.name ?? `城市${city.cityId}` }))
     .sort((a, b) => b.count - a.count)
     .slice(0, 8)
 
-  return ok({ announcements, latest, hotRegions, hotKeywords })
+  // 平台统计与各类型总数（首页品牌页展示用）
+  const stats = {
+    totalInfos: recruitmentInfos.length,
+    provinces: regionTree.length,
+    cities: cityMap.size,
+    totalViews: recruitmentInfos.reduce((sum, info) => sum + info.viewCount, 0),
+  }
+  const typeCounts = Object.fromEntries(
+    types.map((t) => [t, recruitmentInfos.filter((i) => i.infoType === t).length]),
+  ) as Record<(typeof types)[number], number>
+
+  return ok({ announcements, latest, typeCounts, hotCities, hotKeywords, stats })
 }
 
 // ---------------- 信息列表（筛选 + 排序 + 分页） ----------------
@@ -232,6 +258,13 @@ function handleRemoveFavorite(ctx: { urlParams: string[] }) {
   return ok(true)
 }
 
+function handleClearFavorites() {
+  const userId = requireLogin()
+  if (!userId) return unauthorized()
+  clearFavorites(userId)
+  return ok(true)
+}
+
 function handleFavorites(ctx: { params?: Record<string, unknown> }): ApiResult<PageResult<FavoriteItem>> {
   const userId = requireLogin()
   if (!userId) return unauthorized()
@@ -301,6 +334,24 @@ function handleSendCaptcha(ctx: { data?: unknown }) {
   saveCaptcha(body.account)
   // 开发环境返回固定码（方案 5.3.1：预留 Provider 接口）
   return ok({ mockCode: '123456' })
+}
+
+function handleVerifyCaptcha(ctx: { data?: unknown }) {
+  const body = ctx.data as { account?: string; captcha?: string }
+  if (!body?.account || !body?.captcha) return fail(400, '请输入账号和验证码')
+  if (!checkCaptcha(body.account, body.captcha)) return fail(400, '验证码错误或已过期')
+  return ok(true)
+}
+
+function handleResetPassword(ctx: { data?: unknown }) {
+  const body = ctx.data as { account?: string; captcha?: string; password?: string }
+  if (!body?.account || !body?.captcha || !body?.password) return fail(400, '参数不完整')
+  if (body.password.length < 8) return fail(400, '密码至少 8 位')
+  if (!checkCaptcha(body.account, body.captcha)) return fail(400, '验证码错误或已过期')
+  const user = updatePassword(body.account, body.password)
+  if (!user) return fail(404, '该账号尚未注册')
+  consumeCaptcha(body.account)
+  return ok({ token: issueToken(user.id), user: { id: user.id, nickname: user.nickname, phone: user.phone, email: user.email } })
 }
 
 function handleRegister(ctx: { data?: unknown }) {

@@ -1,16 +1,21 @@
 <script setup lang="ts">
-/** 收藏夹（🔐）：收藏列表 + 取消收藏（方案 6.2） */
-import { onMounted, ref } from 'vue'
+/** 收藏夹（🔐）：收藏列表 + 单卡取消收藏 + 一键清空（方案 6.2） */
+import { computed, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
+import { Delete } from '@element-plus/icons-vue'
 import InfoCard from '@/components/InfoCard.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import { userApi } from '@/api/user'
+import { resetFavoriteIds } from '@/composables/useFavorite'
 import type { FavoriteItem, PageResult } from '@/types/api'
 
 const pageData = ref<PageResult<FavoriteItem>>({ list: [], total: 0, pageNo: 1, pageSize: 10 })
 const loading = ref(true)
+const clearing = ref(false)
 const pageNo = ref(1)
 const pageSize = ref(10)
+
+const hasFavorites = computed(() => pageData.value.total > 0)
 
 async function fetchFavorites() {
   loading.value = true
@@ -21,13 +26,31 @@ async function fetchFavorites() {
   }
 }
 
-async function handleRemove(infoId: number) {
+/** 卡片内星标取消收藏：直接从列表移除，保持页面无刷新 */
+function handleFavoriteChange(infoId: number, favorited: boolean) {
+  if (favorited) return
+  pageData.value.list = pageData.value.list.filter((item) => item.infoId !== infoId)
+  pageData.value.total = Math.max(0, pageData.value.total - 1)
+  // 当前页被清空但仍有其他收藏时，回退一页继续展示
+  if (!pageData.value.list.length && pageData.value.total > 0) {
+    if (pageNo.value > 1) pageNo.value -= 1
+    void fetchFavorites()
+  }
+}
+
+/** 一键清空全部收藏 */
+async function handleClearAll() {
+  clearing.value = true
   try {
-    await userApi.removeFavorite(infoId)
-    ElMessage.success('已取消收藏')
+    await userApi.clearFavorites()
+    resetFavoriteIds()
+    pageNo.value = 1
+    ElMessage.success('已清空全部收藏')
     await fetchFavorites()
   } catch {
     /* 拦截器已提示 */
+  } finally {
+    clearing.value = false
   }
 }
 
@@ -36,16 +59,32 @@ onMounted(fetchFavorites)
 
 <template>
   <div class="page container">
-    <h1 class="page-title">我的收藏</h1>
+    <header class="favorites-header">
+      <div>
+        <h1 class="page-title favorites-header__title">我的收藏</h1>
+        <p v-if="hasFavorites" class="favorites-header__desc">
+          共 {{ pageData.total }} 条收藏，点击卡片上的星标可取消收藏
+        </p>
+      </div>
+      <el-popconfirm
+        v-if="hasFavorites"
+        title="确定清空全部收藏吗？此操作不可撤销"
+        confirm-button-text="清空"
+        cancel-button-text="取消"
+        width="230"
+        @confirm="handleClearAll"
+      >
+        <template #reference>
+          <el-button type="danger" plain :icon="Delete" :loading="clearing">一键清空收藏</el-button>
+        </template>
+      </el-popconfirm>
+    </header>
 
     <div v-loading="loading" class="favorites-list" :class="{ 'is-loading': loading }">
       <template v-if="pageData.list.length">
         <div v-for="item in pageData.list" :key="item.id" class="favorites-item">
-          <InfoCard :info="item.info" />
-          <div class="favorites-item__actions">
-            <span class="favorites-item__time">{{ item.createTime }} 收藏</span>
-            <el-button type="danger" plain size="small" @click="handleRemove(item.infoId)">取消收藏</el-button>
-          </div>
+          <InfoCard :info="item.info" @favorite-change="handleFavoriteChange" />
+          <p class="favorites-item__time">{{ item.createTime }} 收藏</p>
         </div>
 
         <el-pagination
@@ -68,6 +107,24 @@ onMounted(fetchFavorites)
 </template>
 
 <style scoped>
+.favorites-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.favorites-header__title {
+  margin-bottom: 6px;
+}
+
+.favorites-header__desc {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-tertiary);
+}
+
 .favorites-list {
   display: flex;
   flex-direction: column;
@@ -75,16 +132,11 @@ onMounted(fetchFavorites)
   min-height: 200px;
 }
 
-.favorites-item__actions {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-top: 8px;
-}
-
 .favorites-item__time {
+  margin: 6px 4px 0;
   font-size: 12px;
   color: var(--text-tertiary);
+  text-align: right;
 }
 
 .favorites-pagination {
@@ -93,6 +145,11 @@ onMounted(fetchFavorites)
 }
 
 @media (max-width: 575px) {
+  .favorites-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
   .favorites-pagination {
     justify-content: center;
   }

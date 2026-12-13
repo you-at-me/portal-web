@@ -10,6 +10,10 @@ export const userApi = {
   removeFavorite(infoId: number): Promise<boolean> {
     return http.delete(`/portal/favorites/${infoId}`)
   },
+  /** 一键清空全部收藏 */
+  clearFavorites(): Promise<boolean> {
+    return http.delete('/portal/favorites')
+  },
   getFavorites(pageNo = 1, pageSize = 10): Promise<PageResult<FavoriteItem>> {
     return http.get('/portal/favorites', { pageNo, pageSize })
   },

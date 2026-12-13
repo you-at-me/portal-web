@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** 页脚：五类快捷入口 + 合规声明（方案 附录C 页脚固定声明） */
+/** 页脚：五类快捷入口 + 合规声明（大地暖棕配色，与火土主题呼应） */
 import { INFO_TYPES } from '@/utils/infoTypes'
 </script>
 
@@ -31,8 +31,8 @@ import { INFO_TYPES } from '@/utils/infoTypes'
 
 <style scoped>
 .app-footer {
-  background: #111827;
-  color: #9ca3af;
+  background: #2c2115;
+  color: #c4b29a;
   padding: 32px 0;
   margin-top: auto;
 }
@@ -45,7 +45,7 @@ import { INFO_TYPES } from '@/utils/infoTypes'
 
 .app-footer__title {
   font-size: 14px;
-  color: #e5e7eb;
+  color: #ebdcc7;
   margin-bottom: 12px;
   font-weight: 500;
 }
@@ -57,18 +57,19 @@ import { INFO_TYPES } from '@/utils/infoTypes'
 }
 
 .app-footer__links a {
-  color: #9ca3af;
+  color: #c4b29a;
   font-size: 13px;
+  transition: color 0.2s;
 }
 
 .app-footer__links a:hover {
-  color: #fff;
+  color: #fff4e4;
 }
 
 .app-footer__divider {
   width: 100%;
   height: 1px;
-  background: #374151;
+  background: #463826;
 }
 
 .app-footer__compliance p {
@@ -77,7 +78,7 @@ import { INFO_TYPES } from '@/utils/infoTypes'
 }
 
 .app-footer__copyright {
-  color: #6b7280;
+  color: #8c7b63;
   font-size: 12px;
 }
 </style>
