@@ -389,22 +389,95 @@ export function addFeedback(record: Omit<FeedbackRecord, 'id' | 'createTime'>) {
   write(K_FEEDBACKS, list)
 }
 
-// 验证码（开发环境固定码，与方案 5.3.1 一致）
-export function saveCaptcha(account: string) {
-  const map = read<Record<string, { code: string; expire: number }>>(K_CAPTCHA, {})
-  map[account] = { code: '123456', expire: Date.now() + 5 * 60 * 1000 }
-  write(K_CAPTCHA, map)
+// 验证码（随机 6 位、用途绑定、有效期 5 分钟、最多校验 5 次）
+export type CaptchaPurpose = 'register' | 'reset_password'
+
+export type CaptchaCheckResult = 'ok' | 'mismatch' | 'expired' | 'too_many_attempts'
+
+interface CaptchaRecord {
+  code: string
+  expire: number
+  sentAt: number
+  purpose: CaptchaPurpose
+  attempts: number
 }
 
-export function checkCaptcha(account: string, code: string): boolean {
-  const map = read<Record<string, { code: string; expire: number }>>(K_CAPTCHA, {})
+const CAPTCHA_TTL = 5 * 60 * 1000
+const CAPTCHA_RESEND_INTERVAL = 60 * 1000
+const CAPTCHA_MAX_ATTEMPTS = 5
+
+function readCaptchaMap(): Record<string, CaptchaRecord> {
+  return read<Record<string, CaptchaRecord>>(K_CAPTCHA, {})
+}
+
+/** 距离可重发还需等待的秒数（0 表示可立即发送） */
+export function captchaRetryAfter(account: string): number {
+  const item = readCaptchaMap()[account]
+  if (!item) return 0
+  const elapsed = Date.now() - item.sentAt
+  return elapsed < CAPTCHA_RESEND_INTERVAL ? Math.ceil((CAPTCHA_RESEND_INTERVAL - elapsed) / 1000) : 0
+}
+
+/** 生成并保存随机验证码，返回验证码本身（开发环境回显，生产由短信/邮件通道下发） */
+export function saveCaptcha(account: string, purpose: CaptchaPurpose): string {
+  const map = readCaptchaMap()
+  const code = String(Math.floor(100000 + Math.random() * 900000))
+  map[account] = { code, expire: Date.now() + CAPTCHA_TTL, sentAt: Date.now(), purpose, attempts: 0 }
+  write(K_CAPTCHA, map)
+  return code
+}
+
+/** 校验验证码：校验失败累计次数，超过上限自动作废；成功后需调用 consumeCaptcha 作废 */
+export function checkCaptcha(account: string, code: string, purpose: CaptchaPurpose): CaptchaCheckResult {
+  const map = readCaptchaMap()
   const item = map[account]
-  return !!item && item.code === code && item.expire > Date.now()
+  if (!item || item.purpose !== purpose) return 'mismatch'
+  if (item.expire <= Date.now()) {
+    delete map[account]
+    write(K_CAPTCHA, map)
+    return 'expired'
+  }
+  if (item.attempts >= CAPTCHA_MAX_ATTEMPTS) {
+    delete map[account]
+    write(K_CAPTCHA, map)
+    return 'too_many_attempts'
+  }
+  if (item.code !== code) {
+    item.attempts += 1
+    if (item.attempts >= CAPTCHA_MAX_ATTEMPTS) delete map[account]
+    write(K_CAPTCHA, map)
+    return 'mismatch'
+  }
+  return 'ok'
 }
 
 /** 使用后作废验证码，避免重复使用 */
 export function consumeCaptcha(account: string) {
-  const map = read<Record<string, { code: string; expire: number }>>(K_CAPTCHA, {})
+  const map = readCaptchaMap()
   delete map[account]
   write(K_CAPTCHA, map)
+}
+
+// 找回密码的一次性凭证：验证码校验通过后签发，重置密码时校验并立即作废
+const K_RESET_TICKETS = 'mock_reset_tickets'
+const RESET_TICKET_TTL = 10 * 60 * 1000
+
+export function createResetTicket(account: string): string {
+  const tickets = read<Record<string, { account: string; expire: number }>>(K_RESET_TICKETS, {})
+  const ticket = `reset-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+  tickets[ticket] = { account, expire: Date.now() + RESET_TICKET_TTL }
+  write(K_RESET_TICKETS, tickets)
+  return ticket
+}
+
+/** 消费凭证：有效则返回对应账号，无效/过期返回 null（凭证不可复用） */
+export function consumeResetTicket(ticket: string): string | null {
+  const tickets = read<Record<string, { account: string; expire: number }>>(K_RESET_TICKETS, {})
+  const item = tickets[ticket]
+  if (item) {
+    delete tickets[ticket]
+    write(K_RESET_TICKETS, tickets)
+  }
+  if (!item || item.expire <= Date.now()) return null
+  return item.account
 }

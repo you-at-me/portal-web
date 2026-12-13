@@ -8,9 +8,9 @@ export interface LoginResult {
 }
 
 export const authApi = {
-  /** 发送验证码（开发环境返回固定码） */
-  sendCaptcha(account: string): Promise<{ mockCode?: string }> {
-    return http.post('/auth/captcha/send', { account })
+  /** 发送验证码（用途绑定；开发环境返回随机验证码用于回显） */
+  sendCaptcha(account: string, purpose: 'register' | 'reset_password' = 'register'): Promise<{ mockCode?: string }> {
+    return http.post('/auth/captcha/send', { account, purpose })
   },
 
   /** C 端注册（手机号或邮箱 + 密码 + 验证码） */
@@ -18,13 +18,13 @@ export const authApi = {
     return http.post('/auth/register', body)
   },
 
-  /** 校验证码（找回密码第一步：先确认身份，再允许设置新密码） */
-  verifyCaptcha(body: { account: string; captcha: string }): Promise<boolean> {
+  /** 校验证码（找回密码第一步）：通过后返回一次性重置凭证 ticket */
+  verifyCaptcha(body: { account: string; captcha: string }): Promise<{ ticket: string }> {
     return http.post('/auth/captcha/verify', body)
   },
 
-  /** 忘记密码：校验验证码后重置密码，成功即返回登录态（自动登录） */
-  resetPassword(body: { account: string; captcha: string; password: string }): Promise<LoginResult> {
+  /** 忘记密码：凭一次性凭证重置密码，成功即返回登录态（自动登录） */
+  resetPassword(body: { ticket: string; password: string }): Promise<LoginResult> {
     return http.post('/auth/password/reset', body)
   },
 

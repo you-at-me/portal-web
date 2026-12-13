@@ -10,11 +10,14 @@ import {
   addFavorite,
   addFeedback,
   announcements,
+  captchaRetryAfter,
   checkCaptcha,
   clearFavorites,
   consumeCaptcha,
-  currentUserId,
+  consumeResetTicket,
+  createResetTicket,
   createUser,
+  currentUserId,
   dictItems,
   findRegion,
   findUserByAccount,
@@ -35,6 +38,7 @@ import {
   saveSubscription,
   updatePassword,
 } from './db'
+import type { CaptchaCheckResult, CaptchaPurpose } from './db'
 import { TOKEN_KEY } from '../request'
 
 type Handler = (ctx: { params?: Record<string, unknown>; data?: unknown; urlParams: string[] }) => unknown
@@ -328,39 +332,67 @@ function handleMarkRead(ctx: { data?: unknown }) {
 
 // ---------------- 认证 ----------------
 
+/** 验证码校验失败文案（按失败原因区分，避免“任意验证码可过”） */
+function captchaFailMessage(result: CaptchaCheckResult): string {
+  switch (result) {
+    case 'expired':
+      return '验证码已过期，请重新获取'
+    case 'too_many_attempts':
+      return '验证码错误次数过多，请重新获取'
+    default:
+      return '验证码错误，请核对后重试'
+  }
+}
+
 function handleSendCaptcha(ctx: { data?: unknown }) {
-  const body = ctx.data as { account?: string }
-  if (!body?.account) return fail(400, '请输入手机号或邮箱')
-  saveCaptcha(body.account)
-  // 开发环境返回固定码（方案 5.3.1：预留 Provider 接口）
-  return ok({ mockCode: '123456' })
+  const body = ctx.data as { account?: string; purpose?: CaptchaPurpose }
+  const account = body?.account?.trim()
+  if (!account) return fail(400, '请输入手机号或邮箱')
+  const purpose: CaptchaPurpose = body?.purpose === 'reset_password' ? 'reset_password' : 'register'
+  // 找回密码：账号必须已注册，避免对不存在账号发送验证码
+  if (purpose === 'reset_password' && !findUserByAccount(account)) return fail(404, '该账号尚未注册，请先注册')
+  const retryAfter = captchaRetryAfter(account)
+  if (retryAfter > 0) return fail(429, `请 ${retryAfter} 秒后再获取验证码`)
+  const code = saveCaptcha(account, purpose)
+  // 开发环境回显随机验证码（生产环境由短信/邮件通道下发，不回显）
+  return ok({ mockCode: code })
 }
 
 function handleVerifyCaptcha(ctx: { data?: unknown }) {
   const body = ctx.data as { account?: string; captcha?: string }
-  if (!body?.account || !body?.captcha) return fail(400, '请输入账号和验证码')
-  if (!checkCaptcha(body.account, body.captcha)) return fail(400, '验证码错误或已过期')
-  return ok(true)
+  const account = body?.account?.trim()
+  const captcha = body?.captcha?.trim()
+  if (!account || !captcha) return fail(400, '请输入账号和验证码')
+  const result = checkCaptcha(account, captcha, 'reset_password')
+  if (result !== 'ok') return fail(400, captchaFailMessage(result))
+  if (!findUserByAccount(account)) return fail(404, '该账号尚未注册')
+  // 校验通过即作废验证码，并签发一次性凭证供重置密码使用
+  consumeCaptcha(account)
+  return ok({ ticket: createResetTicket(account) })
 }
 
 function handleResetPassword(ctx: { data?: unknown }) {
-  const body = ctx.data as { account?: string; captcha?: string; password?: string }
-  if (!body?.account || !body?.captcha || !body?.password) return fail(400, '参数不完整')
+  const body = ctx.data as { ticket?: string; password?: string }
+  if (!body?.ticket || !body?.password) return fail(400, '身份验证已失效，请重新验证')
   if (body.password.length < 8) return fail(400, '密码至少 8 位')
-  if (!checkCaptcha(body.account, body.captcha)) return fail(400, '验证码错误或已过期')
-  const user = updatePassword(body.account, body.password)
+  // 只信任一次性凭证，不信任前端再次提交的验证码，避免绕过校验
+  const account = consumeResetTicket(body.ticket)
+  if (!account) return fail(400, '身份验证已过期，请重新验证')
+  const user = updatePassword(account, body.password)
   if (!user) return fail(404, '该账号尚未注册')
-  consumeCaptcha(body.account)
   return ok({ token: issueToken(user.id), user: { id: user.id, nickname: user.nickname, phone: user.phone, email: user.email } })
 }
 
 function handleRegister(ctx: { data?: unknown }) {
   const body = ctx.data as { account?: string; password?: string; captcha?: string; nickname?: string }
-  if (!body?.account || !body?.password || !body?.captcha) return fail(400, '参数不完整')
-  if (!checkCaptcha(body.account, body.captcha)) return fail(400, '验证码错误或已过期')
+  const account = body?.account?.trim()
+  if (!account || !body?.password || !body?.captcha) return fail(400, '参数不完整')
+  const result = checkCaptcha(account, body.captcha.trim(), 'register')
+  if (result !== 'ok') return fail(400, captchaFailMessage(result))
   if (body.password.length < 8) return fail(400, '密码至少 8 位')
-  if (findUserByAccount(body.account)) return fail(400, '该账号已注册')
-  const user = createUser(body.nickname?.trim() || `用户${body.account.slice(-4)}`, body.account, body.password)
+  if (findUserByAccount(account)) return fail(400, '该账号已注册')
+  const user = createUser(body.nickname?.trim() || `用户${account.slice(-4)}`, account, body.password)
+  consumeCaptcha(account)
   return ok({ token: issueToken(user.id), user: { id: user.id, nickname: user.nickname, phone: user.phone, email: user.email } })
 }
 
