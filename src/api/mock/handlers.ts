@@ -12,6 +12,7 @@ import {
   announcements,
   checkCaptcha,
   clearFavorites,
+  consumeCaptcha,
   currentUserId,
   createUser,
   dictItems,
@@ -32,6 +33,7 @@ import {
   revokeToken,
   saveCaptcha,
   saveSubscription,
+  updatePassword,
 } from './db'
 import { TOKEN_KEY } from '../request'
 
@@ -80,6 +82,8 @@ const routes: RouteDef[] = [
 
   // ---- 认证 ----
   { method: 'POST', pattern: /^\/auth\/captcha\/send$/, paramNames: [], handler: handleSendCaptcha },
+  { method: 'POST', pattern: /^\/auth\/captcha\/verify$/, paramNames: [], handler: handleVerifyCaptcha },
+  { method: 'POST', pattern: /^\/auth\/password\/reset$/, paramNames: [], handler: handleResetPassword },
   { method: 'POST', pattern: /^\/auth\/register$/, paramNames: [], handler: handleRegister },
   { method: 'POST', pattern: /^\/auth\/login$/, paramNames: [], handler: handleLogin },
   { method: 'POST', pattern: /^\/auth\/logout$/, paramNames: [], handler: handleLogout },
@@ -330,6 +334,24 @@ function handleSendCaptcha(ctx: { data?: unknown }) {
   saveCaptcha(body.account)
   // 开发环境返回固定码（方案 5.3.1：预留 Provider 接口）
   return ok({ mockCode: '123456' })
+}
+
+function handleVerifyCaptcha(ctx: { data?: unknown }) {
+  const body = ctx.data as { account?: string; captcha?: string }
+  if (!body?.account || !body?.captcha) return fail(400, '请输入账号和验证码')
+  if (!checkCaptcha(body.account, body.captcha)) return fail(400, '验证码错误或已过期')
+  return ok(true)
+}
+
+function handleResetPassword(ctx: { data?: unknown }) {
+  const body = ctx.data as { account?: string; captcha?: string; password?: string }
+  if (!body?.account || !body?.captcha || !body?.password) return fail(400, '参数不完整')
+  if (body.password.length < 8) return fail(400, '密码至少 8 位')
+  if (!checkCaptcha(body.account, body.captcha)) return fail(400, '验证码错误或已过期')
+  const user = updatePassword(body.account, body.password)
+  if (!user) return fail(404, '该账号尚未注册')
+  consumeCaptcha(body.account)
+  return ok({ token: issueToken(user.id), user: { id: user.id, nickname: user.nickname, phone: user.phone, email: user.email } })
 }
 
 function handleRegister(ctx: { data?: unknown }) {

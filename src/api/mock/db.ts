@@ -257,6 +257,16 @@ export function findUserByAccount(account: string): StoredUser | undefined {
   return read<StoredUser[]>(K_USERS, []).find((u) => u.phone === account || u.email === account)
 }
 
+/** 重置密码（找回密码）：账号存在时更新密码并返回用户 */
+export function updatePassword(account: string, password: string): StoredUser | undefined {
+  const users = read<StoredUser[]>(K_USERS, [])
+  const user = users.find((u) => u.phone === account || u.email === account)
+  if (!user) return undefined
+  user.passwordHash = password
+  write(K_USERS, users)
+  return user
+}
+
 export function createUser(nickname: string, account: string, password: string): StoredUser {
   const users = read<StoredUser[]>(K_USERS, [])
   const isEmail = account.includes('@')
@@ -355,7 +365,7 @@ export function getNotifications(userId: number): Notification[] {
     // 首次访问生成 3 条示例通知
     const list: Notification[] = [
       { id: 1, title: '截止提醒：您关注的招聘信息即将截止报名', content: '「示例：某某市2026年事业单位公开招聘工作人员公告」将于 3 天后截止报名，请尽快完成报名。', type: 'DEADLINE_REMIND', refId: recruitmentInfos[0]?.id, isRead: false, createTime: dayjs().subtract(2, 'hour').format('YYYY-MM-DD HH:mm:ss') },
-      { id: 2, title: '系统通知：欢迎使用职汇通', content: '您可以设置订阅偏好，平台将按关注类型与地区推送截止提醒。', type: 'SYSTEM', isRead: false, createTime: dayjs().subtract(1, 'day').format('YYYY-MM-DD HH:mm:ss') },
+      { id: 2, title: '系统通知：欢迎使用职智通', content: '您可以设置订阅偏好，平台将按关注类型与地区推送截止提醒。', type: 'SYSTEM', isRead: false, createTime: dayjs().subtract(1, 'day').format('YYYY-MM-DD HH:mm:ss') },
       { id: 3, title: '截止提醒：国企校招即将截止', content: '「示例：某某能源集团有限公司2026届校园招聘」报名通道即将关闭。', type: 'DEADLINE_REMIND', refId: recruitmentInfos[9]?.id, isRead: false, createTime: dayjs().subtract(2, 'day').format('YYYY-MM-DD HH:mm:ss') },
     ]
     write(key, list)
@@ -390,4 +400,11 @@ export function checkCaptcha(account: string, code: string): boolean {
   const map = read<Record<string, { code: string; expire: number }>>(K_CAPTCHA, {})
   const item = map[account]
   return !!item && item.code === code && item.expire > Date.now()
+}
+
+/** 使用后作废验证码，避免重复使用 */
+export function consumeCaptcha(account: string) {
+  const map = read<Record<string, { code: string; expire: number }>>(K_CAPTCHA, {})
+  delete map[account]
+  write(K_CAPTCHA, map)
 }
