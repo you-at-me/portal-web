@@ -28,7 +28,6 @@ const filters = reactive({
   keyword: (route.query.keyword as string) || '',
   provinceId: route.query.provinceId ? Number(route.query.provinceId) : null,
   cityId: route.query.cityId ? Number(route.query.cityId) : null,
-  districtId: route.query.districtId ? Number(route.query.districtId) : null,
   education: '',
   publishRange: [] as string[],
   deadlineRange: [] as string[],
@@ -39,11 +38,10 @@ const pageNo = ref(Number(route.query.pageNo) || 1)
 const pageSize = ref(10)
 
 const regionModel = computed({
-  get: () => ({ provinceId: filters.provinceId, cityId: filters.cityId, districtId: filters.districtId }),
+  get: () => ({ provinceId: filters.provinceId, cityId: filters.cityId }),
   set: (val) => {
     filters.provinceId = val.provinceId ?? null
     filters.cityId = val.cityId ?? null
-    filters.districtId = val.districtId ?? null
   },
 })
 
@@ -61,7 +59,6 @@ async function fetchList() {
       infoType: filters.infoType as InfoQuery['infoType'],
       provinceId: filters.provinceId,
       cityId: filters.cityId,
-      districtId: filters.districtId,
       education: filters.education || undefined,
       keyword: filters.keyword || undefined,
       publishStart: filters.publishRange[0],
@@ -80,7 +77,6 @@ async function fetchList() {
         keyword: filters.keyword || undefined,
         provinceId: filters.provinceId || undefined,
         cityId: filters.cityId || undefined,
-        districtId: filters.districtId || undefined,
         pageNo: pageNo.value > 1 ? pageNo.value : undefined,
       },
     })
@@ -100,7 +96,6 @@ function resetFilters() {
   filters.sort = 'newest'
   filters.provinceId = null
   filters.cityId = null
-  filters.districtId = null
   pageNo.value = 1
 }
 
@@ -112,7 +107,6 @@ watch(
     filters.education,
     filters.provinceId,
     filters.cityId,
-    filters.districtId,
     filters.publishRange,
     filters.deadlineRange,
     filters.sort,

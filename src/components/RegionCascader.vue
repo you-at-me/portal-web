@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 省市区三级联动（共享组件，供列表筛选与订阅偏好使用）
+ * 省市两级联动（共享组件，供列表筛选与截止日历使用）
  * 数据源为前端固定行政区划（src/data/regions.ts，覆盖全国 34 个省级行政区），零请求、下拉秒开
  * 支持：
  * - 点击展开下拉选择 + 输入关键字过滤（filterable）
@@ -14,16 +14,14 @@ import type { RegionNode } from '@/types/api'
 type RegionSelection = {
   provinceId?: number | null
   cityId?: number | null
-  districtId?: number | null
 }
 
-const model = defineModel<RegionSelection>({ default: () => ({ provinceId: null, cityId: null, districtId: null }) })
+const model = defineModel<RegionSelection>({ default: () => ({ provinceId: null, cityId: null }) })
 
 const uid = `region-${Math.random().toString(36).slice(2, 8)}`
 
 const provinceId = ref<number | null>(model.value.provinceId ?? null)
 const cityId = ref<number | null>(model.value.cityId ?? null)
-const districtId = ref<number | null>(model.value.districtId ?? null)
 
 const provinces = REGION_TREE
 
@@ -33,27 +31,22 @@ const cities = computed<Array<RegionNode & { provinceName?: string }>>(() => {
   return findRegion(provinceId.value)?.children ?? []
 })
 
-/** 区县选项：仅当所选城市下存在区县时展示 */
-const districts = computed<RegionNode[]>(() => (cityId.value ? findRegion(cityId.value)?.children ?? [] : []))
-
 function cityLabel(city: RegionNode & { provinceName?: string }): string {
   return provinceId.value || !city.provinceName ? city.name : `${city.name}（${city.provinceName}）`
 }
 
 function emitChange() {
-  model.value = { provinceId: provinceId.value, cityId: cityId.value, districtId: districtId.value }
+  model.value = { provinceId: provinceId.value, cityId: cityId.value }
 }
 
 function onProvinceChange(val: number | null) {
   provinceId.value = val
   cityId.value = null
-  districtId.value = null
   emitChange()
 }
 
 function onCityChange(val: number | null) {
   cityId.value = val
-  districtId.value = null
   // 未选省份直接选城市：自动补齐所属省份，保证筛选语义完整
   if (val && !provinceId.value) {
     const found = ALL_CITIES.find((c) => c.id === val)
@@ -62,18 +55,12 @@ function onCityChange(val: number | null) {
   emitChange()
 }
 
-function onDistrictChange(val: number | null) {
-  districtId.value = val
-  emitChange()
-}
-
 // 外部状态变更同步回显（值一致时跳过，避免循环）
 watch(
-  () => [model.value.provinceId, model.value.cityId, model.value.districtId],
-  ([nextProvince, nextCity, nextDistrict]) => {
+  () => [model.value.provinceId, model.value.cityId],
+  ([nextProvince, nextCity]) => {
     if ((nextProvince ?? null) !== provinceId.value) provinceId.value = nextProvince ?? null
     if ((nextCity ?? null) !== cityId.value) cityId.value = nextCity ?? null
-    if ((nextDistrict ?? null) !== districtId.value) districtId.value = nextDistrict ?? null
   },
   { deep: true },
 )
@@ -81,7 +68,6 @@ watch(
 function clear() {
   provinceId.value = null
   cityId.value = null
-  districtId.value = null
   emitChange()
 }
 
@@ -117,21 +103,6 @@ defineExpose({ clear })
         @change="onCityChange"
       >
         <el-option v-for="c in cities" :key="c.id" :label="cityLabel(c)" :value="c.id" />
-      </el-select>
-    </div>
-
-    <div v-if="districts.length || districtId" class="region-cascader__row">
-      <label :for="`${uid}-district`" class="region-cascader__label">区县</label>
-      <el-select
-        :id="`${uid}-district`"
-        v-model="districtId"
-        placeholder="如：天河区"
-        clearable
-        filterable
-        class="region-cascader__select"
-        @change="onDistrictChange"
-      >
-        <el-option v-for="d in districts" :key="d.id" :label="d.name" :value="d.id" />
       </el-select>
     </div>
   </div>

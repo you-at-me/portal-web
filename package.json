@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "招聘信息聚合平台 - C端对外主平台（PC 网站）",
+  "description": "职汇通 - 全国招聘信息聚合平台（C 端 PC 网站）",
   "scripts": {
     "dev": "vite",
     "build": "vue-tsc --noEmit && vite build",

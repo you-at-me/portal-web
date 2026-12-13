@@ -329,6 +329,14 @@ export function removeFavorite(userId: number, infoId: number) {
   if (info && info.favoriteCount > 0) info.favoriteCount -= 1
 }
 
+export function clearFavorites(userId: number) {
+  for (const record of getFavorites(userId)) {
+    const info = recruitmentInfos.find((i) => i.id === record.infoId)
+    if (info && info.favoriteCount > 0) info.favoriteCount -= 1
+  }
+  write(favoritesKey(userId), [])
+}
+
 // 订阅偏好
 const defaultSubscription: Subscription = { infoTypes: [], provinceIds: [], cityIds: [], remindEnabled: true, remindDays: 3 }
 
@@ -347,8 +355,8 @@ export function getNotifications(userId: number): Notification[] {
     // 首次访问生成 3 条示例通知
     const list: Notification[] = [
       { id: 1, title: '截止提醒：您关注的招聘信息即将截止报名', content: '「示例：某某市2026年事业单位公开招聘工作人员公告」将于 3 天后截止报名，请尽快完成报名。', type: 'DEADLINE_REMIND', refId: recruitmentInfos[0]?.id, isRead: false, createTime: dayjs().subtract(2, 'hour').format('YYYY-MM-DD HH:mm:ss') },
-      { id: 2, title: '系统通知：欢迎使用招聘信息聚合平台', content: '您可以设置订阅偏好，平台将按关注类型与地区推送截止提醒。', type: 'SYSTEM', isRead: false, createTime: dayjs().subtract(1, 'day').format('YYYY-MM-DD HH:mm:ss') },
-      { id: 3, title: '截止提醒：国企校招即将截止', content: '「示例：某某能源集团有限公司2026届校园招聘」报名通道即将关闭。', type: 'DEADLINE_REMIND', refId: recruitmentInfos[9]?.id, isRead: true, createTime: dayjs().subtract(2, 'day').format('YYYY-MM-DD HH:mm:ss') },
+      { id: 2, title: '系统通知：欢迎使用职汇通', content: '您可以设置订阅偏好，平台将按关注类型与地区推送截止提醒。', type: 'SYSTEM', isRead: false, createTime: dayjs().subtract(1, 'day').format('YYYY-MM-DD HH:mm:ss') },
+      { id: 3, title: '截止提醒：国企校招即将截止', content: '「示例：某某能源集团有限公司2026届校园招聘」报名通道即将关闭。', type: 'DEADLINE_REMIND', refId: recruitmentInfos[9]?.id, isRead: false, createTime: dayjs().subtract(2, 'day').format('YYYY-MM-DD HH:mm:ss') },
     ]
     write(key, list)
     return list

@@ -48,7 +48,7 @@ router.beforeEach((to) => {
 })
 
 router.afterEach((to) => {
-  const title = to.meta.title ? `${to.meta.title} - 招聘信息聚合平台` : '招聘信息聚合平台'
+  const title = to.meta.title ? `${to.meta.title} - 职汇通` : '职汇通 - 全国招聘信息聚合平台'
   document.title = title
 })
 

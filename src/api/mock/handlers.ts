@@ -11,6 +11,7 @@ import {
   addFeedback,
   announcements,
   checkCaptcha,
+  clearFavorites,
   currentUserId,
   createUser,
   dictItems,
@@ -69,6 +70,7 @@ const routes: RouteDef[] = [
   // ---- 需登录接口 ----
   { method: 'POST', pattern: /^\/portal\/favorites\/(\d+)$/, paramNames: ['infoId'], auth: true, handler: handleAddFavorite },
   { method: 'DELETE', pattern: /^\/portal\/favorites\/(\d+)$/, paramNames: ['infoId'], auth: true, handler: handleRemoveFavorite },
+  { method: 'DELETE', pattern: /^\/portal\/favorites$/, paramNames: [], auth: true, handler: handleClearFavorites },
   { method: 'GET', pattern: /^\/portal\/favorites$/, paramNames: [], auth: true, handler: handleFavorites },
   { method: 'GET', pattern: /^\/portal\/subscription$/, paramNames: [], auth: true, handler: handleGetSubscription },
   { method: 'PUT', pattern: /^\/portal\/subscription$/, paramNames: [], auth: true, handler: handleSaveSubscription },
@@ -249,6 +251,13 @@ function handleRemoveFavorite(ctx: { urlParams: string[] }) {
   const userId = requireLogin()
   if (!userId) return unauthorized()
   removeFavorite(userId, Number(ctx.urlParams[0]))
+  return ok(true)
+}
+
+function handleClearFavorites() {
+  const userId = requireLogin()
+  if (!userId) return unauthorized()
+  clearFavorites(userId)
   return ok(true)
 }
 

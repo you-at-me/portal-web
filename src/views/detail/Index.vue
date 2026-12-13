@@ -334,6 +334,9 @@ async function handleFavorite() {
 .detail-aside__fav-btn,
 .detail-aside__actions .el-button {
   width: 100%;
+  /* 覆盖 EP 相邻按钮的 margin-left，保证两枚按钮左右边缘严格对齐 */
+  margin-left: 0;
+  box-sizing: border-box;
 }
 
 .detail-aside__type-hint {

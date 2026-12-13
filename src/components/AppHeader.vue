@@ -66,9 +66,9 @@ async function handleLogout() {
 <template>
   <header class="app-header" :class="{ 'is-scrolled': scrolled }">
     <div class="container app-header__inner">
-      <RouterLink to="/" class="app-header__logo" aria-label="招聘信息聚合平台 首页">
+      <RouterLink to="/" class="app-header__logo" aria-label="职汇通 首页">
         <AppLogo :size="32" />
-        <span class="app-header__logo-text">招聘聚合平台</span>
+        <span class="app-header__logo-text">职汇通</span>
       </RouterLink>
 
       <nav class="app-header__nav" aria-label="主导航">

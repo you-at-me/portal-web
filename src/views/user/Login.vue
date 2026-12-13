@@ -4,6 +4,7 @@ import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { useUserStore } from '@/stores/user'
+import { ApiError } from '@/api/request'
 
 const router = useRouter()
 const route = useRoute()
@@ -28,8 +29,13 @@ async function handleLogin() {
     await userStore.login(account.value.trim(), password.value)
     ElMessage.success('登录成功')
     router.push((route.query.redirect as string) || '/')
-  } catch {
-    // 错误信息已由拦截器统一提示（Mock 抛 ApiError）
+  } catch (err) {
+    // 账号不存在 / 密码错误统一提示，避免泄露账号是否注册
+    if (err instanceof ApiError && err.code >= 400 && err.code < 500) {
+      ElMessage.error('账号或密码错误')
+    } else {
+      ElMessage.error('登录失败，请稍后重试')
+    }
   } finally {
     loading.value = false
   }

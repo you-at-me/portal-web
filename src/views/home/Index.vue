@@ -282,7 +282,8 @@ onBeforeUnmount(() => cancelAnimationFrame(statsRaf))
   position: relative;
   overflow: hidden;
   background: linear-gradient(180deg, #fffdf9 0%, #fff4e8 100%);
-  padding: 64px 0 72px; /* 底部留白供数据带上浮压边 */
+  padding: 64px 0 72px;
+  /* 底部留白供数据带上浮压边 */
   border-bottom: 1px solid var(--sand-200);
 }
 
@@ -450,7 +451,7 @@ onBeforeUnmount(() => cancelAnimationFrame(statsRaf))
 
 /* 分隔竖线：仅桌面端四列布局显示（移动端两列换行后不适用） */
 @media (min-width: 640px) {
-  .stats-band__item + .stats-band__item::before {
+  .stats-band__item+.stats-band__item::before {
     content: '';
     position: absolute;
     left: 0;

@@ -38,7 +38,10 @@ function validateAccount(_rule: unknown, value: string, callback: (err?: Error) 
 
 const rules = {
   account: [{ required: true, validator: validateAccount, trigger: 'blur' }],
-  captcha: [{ required: true, message: '请输入验证码', trigger: 'blur' }],
+  captcha: [
+    { required: true, message: '请输入验证码', trigger: 'blur' },
+    { pattern: /^\d{6}$/, message: '验证码为 6 位数字', trigger: 'blur' },
+  ],
   password: [
     { required: true, message: '请输入密码', trigger: 'blur' },
     { min: 8, message: '密码至少 8 位', trigger: 'blur' },
@@ -157,22 +160,46 @@ function startCountdown() {
   }, 1000)
 }
 
+/** 未填写昵称时，根据账号自动生成一个可读昵称 */
+function generateNickname(): string {
+  const account = form.account.trim()
+  const tail = account.includes('@')
+    ? account.split('@')[0].replace(/[^\w]/g, '').slice(0, 6)
+    : account.slice(-4)
+  return `求职者${tail || Math.floor(1000 + Math.random() * 9000)}`
+}
+
 async function handleRegister() {
+  // 显式校验验证码与两次密码：失败时直接弹出明确提示
+  if (!form.captcha.trim()) {
+    ElMessage.error('请输入验证码')
+    return
+  }
+  if (!form.confirmPassword) {
+    ElMessage.error('请再次输入密码')
+    return
+  }
+  if (form.password !== form.confirmPassword) {
+    ElMessage.error('两次输入的密码不一致')
+    return
+  }
   const valid = await formRef.value?.validate().catch(() => false)
   if (!valid) return
+  // 昵称留空时自动生成，保证注册后个人中心有可展示的名字
+  if (!form.nickname.trim()) form.nickname = generateNickname()
   loading.value = true
   try {
     const result = await authApi.register({
       account: form.account.trim(),
       password: form.password,
       captcha: form.captcha.trim(),
-      nickname: form.nickname.trim() || undefined,
+      nickname: form.nickname.trim(),
     })
     userStore.setSession(result.token, result.user)
     ElMessage.success('注册成功，已自动登录')
     router.push('/')
-  } catch {
-    /* 拦截器已提示 */
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : '注册失败，请稍后重试')
   } finally {
     loading.value = false
   }
@@ -186,7 +213,7 @@ async function handleRegister() {
       <p class="auth-card__subtitle">注册成功后自动登录</p>
 
       <el-form ref="formRef" :model="form" :rules="rules" label-position="top" size="large" @submit.prevent="handleRegister">
-        <el-form-item label="昵称（选填）" prop="nickname">
+        <el-form-item label="昵称（选填，留空自动生成）" prop="nickname">
           <el-input v-model="form.nickname" placeholder="为自己起个昵称" maxlength="50" autocomplete="nickname" />
         </el-form-item>
         <el-form-item :label="isEmail ? '邮箱' : '手机号 / 邮箱'" prop="account">
