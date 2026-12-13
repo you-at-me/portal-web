@@ -4,6 +4,7 @@ import { computed, onBeforeUnmount, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { authApi } from '@/api/auth'
+import { ApiError } from '@/api/request'
 import { useUserStore } from '@/stores/user'
 
 const router = useRouter()
@@ -15,6 +16,9 @@ const verifyFormRef = ref()
 const resetFormRef = ref()
 const loading = ref(false)
 const countdown = ref(0)
+/** 验证码校验通过后由服务端签发的一次性重置凭证 */
+const ticket = ref('')
+const verifyError = ref('')
 let countdownTimer: ReturnType<typeof setInterval> | undefined
 
 const form = reactive({
@@ -90,7 +94,7 @@ async function handleSendCaptcha() {
   const valid = await verifyFormRef.value?.validateField('account').then(() => true).catch(() => false)
   if (!valid) return
   try {
-    const result = await authApi.sendCaptcha(form.account.trim())
+    const result = await authApi.sendCaptcha(form.account.trim(), 'reset_password')
     ElMessage.success(result.mockCode ? `验证码已发送（开发环境验证码：${result.mockCode}）` : '验证码已发送')
     startCountdown()
   } catch (err) {
@@ -98,16 +102,23 @@ async function handleSendCaptcha() {
   }
 }
 
-/** 第一步：校验验证码，通过后进入设置新密码 */
+/** 第一步：校验验证码，通过后获得一次性凭证并进入设置新密码 */
 async function handleVerifyIdentity() {
   const valid = await verifyFormRef.value?.validate().catch(() => false)
   if (!valid) return
+  verifyError.value = ''
   loading.value = true
   try {
-    await authApi.verifyCaptcha({ account: form.account.trim(), captcha: form.captcha.trim() })
+    const result = await authApi.verifyCaptcha({
+      account: form.account.trim(),
+      captcha: form.captcha.trim(),
+    })
+    ticket.value = result.ticket
     step.value = 1
   } catch (err) {
-    ElMessage.error(err instanceof Error ? err.message : '身份验证失败，请稍后重试')
+    const message = err instanceof Error ? err.message : '身份验证失败，请稍后重试'
+    verifyError.value = message
+    ElMessage.error(message)
   } finally {
     loading.value = false
   }
@@ -125,18 +136,25 @@ async function handleResetPassword() {
   }
   const valid = await resetFormRef.value?.validate().catch(() => false)
   if (!valid) return
+  if (!ticket.value) {
+    ElMessage.error('身份验证已失效，请重新验证')
+    backToVerify()
+    return
+  }
   loading.value = true
   try {
     const result = await authApi.resetPassword({
-      account: form.account.trim(),
-      captcha: form.captcha.trim(),
+      ticket: ticket.value,
       password: form.password,
     })
     userStore.setSession(result.token, result.user)
     ElMessage.success('密码重置成功，已自动登录')
     router.replace('/')
   } catch (err) {
-    ElMessage.error(err instanceof Error ? err.message : '密码重置失败，请稍后重试')
+    const message = err instanceof Error ? err.message : '密码重置失败，请稍后重试'
+    ElMessage.error(message)
+    // 凭证失效 / 过期：退回第一步重新验证身份
+    if (err instanceof ApiError && err.code === 400) backToVerify()
   } finally {
     loading.value = false
   }
@@ -144,6 +162,8 @@ async function handleResetPassword() {
 
 function backToVerify() {
   step.value = 0
+  ticket.value = ''
+  form.captcha = ''
   form.password = ''
   form.confirmPassword = ''
 }
@@ -184,6 +204,14 @@ onBeforeUnmount(() => {
             </el-button>
           </div>
         </el-form-item>
+        <el-alert
+          v-if="verifyError"
+          :title="verifyError"
+          type="error"
+          :closable="false"
+          show-icon
+          class="forgot-error"
+        />
         <el-button type="primary" size="large" native-type="submit" class="auth-card__submit" :loading="loading">
           下一步
         </el-button>
@@ -263,6 +291,10 @@ onBeforeUnmount(() => {
   color: var(--text-secondary);
   background: var(--bg-page);
   border-radius: var(--radius-md);
+}
+
+.forgot-error {
+  margin-bottom: 12px;
 }
 
 .forgot-verified strong {
