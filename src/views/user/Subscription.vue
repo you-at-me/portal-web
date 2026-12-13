@@ -1,12 +1,14 @@
 <script setup lang="ts">
 /** 订阅偏好（🔐）：关注类型多选 + 地区多选 + 提醒开关 + 提前天数（方案 6.2） */
 import { computed, onMounted, reactive, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { userApi } from '@/api/user'
 import { useRegionTree } from '@/composables/useDict'
 import { INFO_TYPES } from '@/utils/infoTypes'
 import type { Subscription } from '@/types/api'
 
+const router = useRouter()
 const { tree } = useRegionTree()
 
 const loading = ref(true)
@@ -49,6 +51,7 @@ async function handleSave() {
       remindDays: form.remindDays,
     })
     ElMessage.success('订阅偏好已保存，截止日临近时将通过站内通知提醒您')
+    router.push('/')
   } finally {
     saving.value = false
   }

@@ -57,6 +57,11 @@ const filteredDayMap = computed(() => {
 const monthLabel = computed(() => dayjs(`${currentMonth.value}-01`).format('YYYY年M月'))
 const today = dayjs().format('YYYY-MM-DD')
 
+/** 是否为已过期的截止日（昨天及以前） */
+function isPastDate(date: string | null): boolean {
+  return !!date && date < today
+}
+
 const selectedDayInfos = computed(() => (selectedDate.value ? filteredDayMap.value.get(selectedDate.value) ?? [] : []))
 
 async function fetchCalendar() {
@@ -133,11 +138,12 @@ onMounted(() => {
               :class="{
                 'is-empty': !cell.date,
                 'is-today': cell.date === today,
+                'is-past': isPastDate(cell.date),
                 'is-selected': cell.date && cell.date === selectedDate,
                 'has-events': cell.date && (filteredDayMap.get(cell.date)?.length ?? 0) > 0,
               }"
               :disabled="!cell.date"
-              :aria-label="cell.date ? `${cell.date}，${filteredDayMap.get(cell.date)?.length ?? 0} 条截止` : undefined"
+              :aria-label="cell.date ? `${cell.date}，${filteredDayMap.get(cell.date)?.length ?? 0} 条截止${isPastDate(cell.date) ? '，报名已截止' : ''}` : undefined"
               :aria-pressed="cell.date === selectedDate"
               @click="cell.date && (selectedDate = cell.date)"
             >
@@ -149,7 +155,8 @@ onMounted(() => {
           </div>
           <p class="calendar__legend">
             <span class="legend-dot" aria-hidden="true"></span>
-            有报名截止信息的日期会显示打点数量，点击查看当日截止信息
+            <span class="legend-dot legend-dot--past" aria-hidden="true"></span>
+            有报名截止信息的日期会显示打点数量，点击查看当日截止信息；灰色日期表示报名已截止，仍可点击查看
           </p>
         </div>
       </section>
@@ -158,6 +165,7 @@ onMounted(() => {
       <section class="panel calendar-day-panel" aria-live="polite" aria-label="当日截止信息">
         <h2 class="calendar-day-panel__title">
           {{ selectedDate ? `${dayjs(selectedDate).format('M月D日 dddd')} 截止信息` : '请选择日期' }}
+          <el-tag v-if="isPastDate(selectedDate)" size="small" type="info" class="calendar-day-panel__tag">报名已截止</el-tag>
         </h2>
         <div v-if="selectedDayInfos.length" class="calendar-day-panel__list">
           <RouterLink v-for="info in selectedDayInfos" :key="info.id" :to="`/info/${info.id}`" class="calendar-day-item">
@@ -286,6 +294,30 @@ onMounted(() => {
   font-weight: 600;
 }
 
+/* 已截止日期（昨天及以前）：置灰但仍保留数量与点击查看能力 */
+.calendar__cell.is-past {
+  background: #f5f4f1;
+}
+
+.calendar__cell.is-past:hover:not(:disabled) {
+  background: var(--sand-100);
+}
+
+.calendar__cell.is-past .calendar__cell-day {
+  color: var(--text-tertiary);
+  font-weight: 400;
+}
+
+.calendar__cell.is-past .calendar__cell-badge {
+  background: var(--text-tertiary);
+  opacity: 0.72;
+}
+
+.calendar__cell.is-past.is-selected {
+  border-color: var(--text-tertiary);
+  background: var(--sand-100);
+}
+
 .calendar__cell-day {
   font-size: 14px;
   color: var(--text-primary);
@@ -319,10 +351,27 @@ onMounted(() => {
   flex-shrink: 0;
 }
 
+.legend-dot + .legend-dot {
+  margin-left: 4px;
+}
+
+.legend-dot--past {
+  background: var(--text-tertiary);
+  opacity: 0.6;
+}
+
 .calendar-day-panel__title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
   font-size: 15px;
   font-weight: 600;
   margin-bottom: 12px;
+}
+
+.calendar-day-panel__tag {
+  font-weight: 400;
 }
 
 .calendar-day-panel__list {
