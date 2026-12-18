@@ -2,6 +2,7 @@
  * AI Chat 组合式主体：会话编排 + 对话流程（检索 / 调用模型 / 流式 / 取消 / 反馈 / 导出）
  * - 存储见 ./ai/storage，意图解析见 ./ai/intent，职位检索与提示词见 ./ai/retrieval
  * - 本地引擎 Jas-1.0-flash 仅检索平台职位；云端 GLM 支持通用问答、深度思考、视觉理解与异步任务
+ * - 生成任务按会话隔离（runs），思考/回答期间可自由切换或新建会话，互不干扰
  */
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { requestChat, type LlmChatMessage } from '@/api/llm'
@@ -32,11 +33,18 @@ import {
 export type { AiChatMessage, AiChatSession, AiIntent, AiResultMeta } from './ai/chatTypes'
 export { describeIntent, parseIntent }
 
+/** 单个会话的进行中生成任务 */
+interface ChatRun {
+  sessionId: string
+  controller: AbortController
+  /** 该会话的消息数组引用：切换会话后仍持续写入，切回时可直接看到实时内容 */
+  messages: AiChatMessage[]
+  cancelled: boolean
+}
+
 export function useAiChat() {
   const modelId = ref<string>(loadModelId())
   const asyncMode = ref<boolean>(loadAsyncMode())
-  const taskStatus = ref('')
-  const loading = ref(false)
   /** 本机存储受限提示（配额超限时省略历史图片或无法落盘） */
   const storageWarning = ref('')
 
@@ -60,6 +68,15 @@ export function useAiChat() {
   const initialMessages = readSessionMessages(activeSessionId.value)
   const messages = ref<AiChatMessage[]>([])
 
+  // 进行中的生成任务（按会话隔离）：支持思考期间切换/新建会话继续对话
+  const runs = new Map<string, ChatRun>()
+  const runningIds = ref<string[]>([])
+  const taskStatusMap = ref<Record<string, string>>({})
+  /** 当前会话是否正在生成回答（其他会话生成中不影响当前会话） */
+  const loading = computed(() => runningIds.value.includes(activeSessionId.value))
+  /** 当前会话的异步任务状态 */
+  const taskStatus = computed(() => taskStatusMap.value[activeSessionId.value] ?? '')
+
   const currentOption = computed(() => findAiModel(modelId.value))
   /** 云端模型对应的厂商配置（本地引擎为 undefined）；Key 由同源代理层注入，前端不持有 */
   const currentProvider = computed(() =>
@@ -73,11 +90,33 @@ export function useAiChat() {
   messages.value = initialMessages
   messageSeed = messages.value.length ? Math.max(...messages.value.map((m) => m.id)) : 0
 
+  function setRunning(id: string, running: boolean) {
+    if (running) {
+      if (!runningIds.value.includes(id)) runningIds.value = [...runningIds.value, id]
+    } else {
+      runningIds.value = runningIds.value.filter((item) => item !== id)
+    }
+  }
+
+  function setTaskStatus(id: string, status: string) {
+    taskStatusMap.value = { ...taskStatusMap.value, [id]: status }
+  }
+
+  function clearSessionTask(id: string) {
+    if (!(id in taskStatusMap.value)) return
+    const next = { ...taskStatusMap.value }
+    delete next[id]
+    taskStatusMap.value = next
+  }
+
   // ---------------- 持久化 ----------------
 
   let persistTimer: ReturnType<typeof setTimeout> | undefined
-  function persistMessages(id = activeSessionId.value) {
-    const status = persistSessionMessages(id, messages.value)
+
+  /** 写入指定会话消息；仅当前会话的写入结果反映到界面提示 */
+  function persistMessages(id = activeSessionId.value, list = messages.value, report = id === activeSessionId.value) {
+    const status = persistSessionMessages(id, list)
+    if (!report) return
     storageWarning.value =
       status === 'trimmed'
         ? '本机存储空间紧张，已省略较早消息中的图片'
@@ -91,18 +130,18 @@ export function useAiChat() {
       clearTimeout(persistTimer)
       persistTimer = undefined
     }
-    persistMessages()
+    persistMessages(activeSessionId.value, messages.value)
   }
 
   // 流式回答期间按 400ms 节流落盘，避免每个 token 都写 localStorage
   watch(
     messages,
-    () => {
-      const target = activeSessionId.value
+    (list) => {
+      const targetId = activeSessionId.value
       if (persistTimer) return
       persistTimer = setTimeout(() => {
         persistTimer = undefined
-        persistMessages(target)
+        persistMessages(targetId, list)
       }, 400)
     },
     { deep: true },
@@ -112,8 +151,7 @@ export function useAiChat() {
     flushMessages()
   })
 
-  function touchSession() {
-    const id = activeSessionId.value
+  function touchSession(id = activeSessionId.value) {
     sessions.value = sessions.value.map((s) => (s.id === id ? { ...s, updatedAt: Date.now() } : s))
     persistSessions(sessions.value)
   }
@@ -130,12 +168,26 @@ export function useAiChat() {
 
   // ---------------- 会话管理 ----------------
 
+  /** 取消指定会话的进行中生成（删除/清空会话时调用） */
+  function cancelRun(id: string) {
+    const run = runs.get(id)
+    if (!run) return
+    run.cancelled = true
+    run.controller.abort()
+    runs.delete(id)
+    setRunning(id, false)
+    clearSessionTask(id)
+  }
+
   /** 超量时淘汰最久未更新且未置顶的会话，控制本机占用 */
   function trimSessions(list: AiChatSession[], keepActiveId: string): AiChatSession[] {
     if (list.length <= MAX_SESSIONS) return list
     const evictable = list.filter((s) => s.id !== keepActiveId && !s.pinned).sort((a, b) => a.updatedAt - b.updatedAt)
     const drop = new Set(evictable.slice(0, list.length - MAX_SESSIONS).map((s) => s.id))
-    drop.forEach(removeSessionStorage)
+    drop.forEach((id) => {
+      cancelRun(id)
+      removeSessionStorage(id)
+    })
     return list.filter((s) => !drop.has(s.id))
   }
 
@@ -152,7 +204,7 @@ export function useAiChat() {
     messageSeed = 0
     persistSessions(sessions.value)
     persistActiveId(session.id)
-    persistMessages(session.id)
+    persistMessages(session.id, [])
   }
 
   function newSession() {
@@ -165,10 +217,12 @@ export function useAiChat() {
     flushMessages()
     activeSessionId.value = id
     persistActiveId(id)
-    const stored = readSessionMessages(id)
+    // 若目标会话正在生成，直接接上内存中的消息数组，继续展示实时输出
+    const run = runs.get(id)
+    const stored = run ? run.messages : readSessionMessages(id)
     messages.value = stored
     messageSeed = stored.length ? Math.max(...stored.map((m) => m.id)) : 0
-    if (!stored.length) persistMessages(id)
+    if (!stored.length) persistMessages(id, stored)
   }
 
   function renameSession(id: string, title: string) {
@@ -184,6 +238,7 @@ export function useAiChat() {
   }
 
   function deleteSession(id: string) {
+    cancelRun(id)
     if (id === activeSessionId.value) flushMessages()
     removeSessionStorage(id)
     sessions.value = sessions.value.filter((s) => s.id !== id)
@@ -195,18 +250,22 @@ export function useAiChat() {
       const next = [...sessions.value].sort((a, b) => b.updatedAt - a.updatedAt)[0]
       activeSessionId.value = next.id
       persistActiveId(next.id)
-      const stored = readSessionMessages(next.id)
+      const run = runs.get(next.id)
+      const stored = run ? run.messages : readSessionMessages(next.id)
       messages.value = stored
       messageSeed = stored.length ? Math.max(...stored.map((m) => m.id)) : 0
-      if (!stored.length) persistMessages(next.id)
+      if (!stored.length) persistMessages(next.id, stored)
     }
     persistSessions(sessions.value)
   }
 
   function clearMessages() {
+    const id = activeSessionId.value
+    cancelRun(id)
     messages.value = []
-    taskStatus.value = ''
-    touchSession()
+    clearSessionTask(id)
+    touchSession(id)
+    flushMessages()
   }
 
   /** 首条消息自动命名会话，后续不再覆盖用户自定义标题 */
@@ -217,12 +276,9 @@ export function useAiChat() {
 
   // ---------------- 对话 ----------------
 
-  /** 当前请求的取消控制器（用于「停止生成」） */
-  let activeController: AbortController | null = null
-
-  /** 停止当前生成：保留已输出的部分内容 */
+  /** 停止当前会话的生成：保留已输出的部分内容 */
   function stop() {
-    activeController?.abort()
+    runs.get(activeSessionId.value)?.controller.abort()
   }
 
   /** 组装多轮上下文：仅保留文本，过滤空消息 */
@@ -234,28 +290,45 @@ export function useAiChat() {
   }
 
   /** 最近一轮的检索条件（用于追问继承） */
-  function lastIntent(): AiIntent | undefined {
-    for (let i = messages.value.length - 1; i >= 0; i--) {
-      const meta = messages.value[i].meta
+  function lastIntentOf(list: AiChatMessage[]): AiIntent | undefined {
+    for (let i = list.length - 1; i >= 0; i--) {
+      const meta = list[i].meta
       if (meta?.intent) return meta.intent
     }
     return undefined
   }
 
-  /** 核心回答流程：生成占位消息 → 检索 / 调用模型 → 回填内容 */
-  async function generateAnswer(query: string, images: string[], history: LlmChatMessage[]) {
+  /** 核心回答流程：生成占位消息 → 检索 / 调用模型 → 回填内容；按会话隔离执行 */
+  async function generateAnswer(
+    query: string,
+    images: string[],
+    history: LlmChatMessage[],
+    options: { assistantIndex?: number } = {},
+  ) {
+    const sessionId = activeSessionId.value
+    const targetMessages = messages.value
     const pendingId = ++messageSeed
-    messages.value.push({ id: pendingId, role: 'assistant', content: '', pending: true })
-    loading.value = true
-    taskStatus.value = ''
+    const pendingMessage: AiChatMessage = { id: pendingId, role: 'assistant', content: '', pending: true }
+    if (options.assistantIndex != null) targetMessages.splice(options.assistantIndex, 0, pendingMessage)
+    else targetMessages.push(pendingMessage)
+
+    const controller = new AbortController()
+    const run: ChatRun = { sessionId, controller, messages: targetMessages, cancelled: false }
+    runs.set(sessionId, run)
+    setRunning(sessionId, true)
+    clearSessionTask(sessionId)
+
+    // 模型与调用方式在发起时快照，避免生成期间切换模型影响本次请求
+    const option = currentOption.value
+    const provider = currentProvider.value
+    const useLocal = option.local || !provider
+    const asyncSnapshot = asyncMode.value
+    let flushTimer: ReturnType<typeof setTimeout> | undefined
 
     try {
-      const option = currentOption.value
-      const provider = currentProvider.value
-      const useLocal = option.local || !provider
       // 追问（“本科的呢”“那深圳呢”）：继承上一轮地区 / 类型 / 关键词
       const followUp = FOLLOW_UP_PATTERN.test(query)
-      const previousIntent = followUp ? lastIntent() : undefined
+      const previousIntent = followUp ? lastIntentOf(targetMessages) : undefined
       const jobRelated = useLocal || looksLikeJobQuery(query) || Boolean(previousIntent)
       let intent = parseIntent(query)
       if (previousIntent) intent = mergeIntent(previousIntent, intent)
@@ -266,6 +339,7 @@ export function useAiChat() {
       let relaxed: string | undefined
       if (jobRelated) {
         const result = await retrieveInfos(intent)
+        if (run.cancelled) return
         list = result.list
         total = result.total
         relaxed = result.relaxed
@@ -288,14 +362,14 @@ export function useAiChat() {
       } else {
         const attachImages = option.vision ? images : []
         // 仅标记 async 的模型支持异步任务，其余强制走同步流式，避免无效请求
-        meta.mode = asyncMode.value && option.async ? 'async' : 'sync'
+        meta.mode = asyncSnapshot && option.async ? 'async' : 'sync'
         // 流式增量缓冲：按 60ms 合批写入消息，兼顾实时感与渲染性能
         let streamContent = ''
         let streamReasoning = ''
-        let flushTimer: ReturnType<typeof setTimeout> | undefined
         const flushStream = () => {
           flushTimer = undefined
-          const message = messages.value.find((m) => m.id === pendingId)
+          if (run.cancelled) return
+          const message = targetMessages.find((m) => m.id === pendingId)
           if (!message) return
           message.content = streamContent
           if (streamReasoning) message.reasoning = streamReasoning
@@ -304,8 +378,6 @@ export function useAiChat() {
           if (flushTimer) return
           flushTimer = setTimeout(flushStream, 60)
         }
-        const controller = new AbortController()
-        activeController = controller
         const startedAt = Date.now()
         try {
           const prompt = query + (jobRelated ? `\n\n${buildJobContext(intent, list, total, relaxed)}` : '')
@@ -325,6 +397,7 @@ export function useAiChat() {
             stream: meta.mode === 'sync',
             signal: controller.signal,
             onDelta: (delta) => {
+              if (run.cancelled) return
               if (delta.reasoning) streamReasoning += delta.reasoning
               if (delta.content) streamContent += delta.content
               scheduleFlush()
@@ -333,22 +406,24 @@ export function useAiChat() {
             timeoutMs: option.thinking ? 90000 : 45000,
             pollTimeoutMs: option.thinking ? 180000 : 120000,
             onTaskStatus: (status) => {
-              taskStatus.value = status
+              if (!run.cancelled) setTaskStatus(sessionId, status)
             },
           })
+          if (run.cancelled) return
           content = result.content
           meta.engine = 'remote'
           if (!option.vision && images.length)
             meta.notice = '当前模型不支持图片理解，图片已忽略；可切换 GLM-4.6V-Flash 重试。'
-          const message = messages.value.find((m) => m.id === pendingId)
+          const message = targetMessages.find((m) => m.id === pendingId)
           if (message) {
             message.reasoning = result.reasoning ?? (streamReasoning || undefined)
             // 仅同步流式记录真实思考耗时；异步含排队时间，不展示时长
             if (message.reasoning && meta.mode === 'sync') message.reasoningMs = Date.now() - startedAt
           }
         } catch (error) {
+          if (run.cancelled) return
           const aborted = error instanceof DOMException && error.name === 'AbortError'
-          const message = messages.value.find((m) => m.id === pendingId)
+          const message = targetMessages.find((m) => m.id === pendingId)
           if (aborted) {
             // 用户主动停止：保留已生成内容，标记结束
             content = streamContent.trim() ? `${streamContent.trim()}\n\n（已停止生成）` : '已停止生成。'
@@ -365,33 +440,37 @@ export function useAiChat() {
             content = `抱歉，本次回答失败：${error instanceof Error ? error.message : '未知错误'}`
             meta.notice = '可以切换其他模型重试；本地引擎 Jas-1.0-flash 仅支持平台职位检索。'
           }
-        } finally {
-          if (activeController === controller) activeController = null
-          if (flushTimer) {
-            clearTimeout(flushTimer)
-            flushTimer = undefined
-          }
         }
       }
 
-      const message = messages.value.find((m) => m.id === pendingId)
+      if (run.cancelled) return
+      const message = targetMessages.find((m) => m.id === pendingId)
       if (message) {
         message.pending = false
         message.content = content
         message.results = list
         message.meta = meta
       }
-      touchSession()
+      touchSession(sessionId)
+      // 后台生成完成时立即落盘该会话（即使当前停留在其他会话）
+      persistMessages(sessionId, targetMessages, sessionId === activeSessionId.value)
     } catch (error) {
-      const message = messages.value.find((m) => m.id === pendingId)
+      if (run.cancelled) return
+      const message = targetMessages.find((m) => m.id === pendingId)
       if (message) {
         message.pending = false
         message.content = `检索失败：${error instanceof Error ? error.message : '请稍后重试'}`
       }
-      touchSession()
+      touchSession(sessionId)
+      persistMessages(sessionId, targetMessages, sessionId === activeSessionId.value)
     } finally {
-      loading.value = false
-      taskStatus.value = ''
+      if (flushTimer) {
+        clearTimeout(flushTimer)
+        flushTimer = undefined
+      }
+      if (runs.get(sessionId) === run) runs.delete(sessionId)
+      setRunning(sessionId, false)
+      clearSessionTask(sessionId)
     }
   }
 
@@ -411,7 +490,7 @@ export function useAiChat() {
     await generateAnswer(query, images, history)
   }
 
-  /** 重新回答：编辑最新问题或让某条回答重答；删除该问题之后的记录后重新生成 */
+  /** 重新回答：对指定轮次重新生成，仅替换该轮的回答，保留同一会话的其他轮次 */
   async function regenerate(messageId: number) {
     if (loading.value) return
     const targetIndex = messages.value.findIndex((m) => m.id === messageId)
@@ -430,13 +509,15 @@ export function useAiChat() {
       .slice(-8)
       .map((m) => ({ role: m.role, content: m.content }))
 
-    // 保留本轮问题，删除其后所有回答与记录
-    messages.value.splice(userIndex + 1)
+    // 仅移除本轮已有的回答，保留本轮问题与后续轮次；新回答插入本轮问题之后
+    let end = userIndex + 1
+    while (end < messages.value.length && messages.value[end].role !== 'user') end++
+    messages.value.splice(userIndex + 1, end - userIndex - 1)
     touchSession()
-    await generateAnswer(query, target.images ?? [], history)
+    await generateAnswer(query, target.images ?? [], history, { assistantIndex: userIndex + 1 })
   }
 
-  /** 编辑用户消息内容（仅改文本，随后由 regenerate 重新回答） */
+  /** 编辑用户消息内容（任意轮次；仅改文本，随后由 regenerate 重新回答该轮） */
   function updateUserMessage(messageId: number, content: string): boolean {
     const message = messages.value.find((m) => m.id === messageId && m.role === 'user')
     const value = content.trim()
@@ -490,7 +571,8 @@ export function useAiChat() {
   function exportSession(id = activeSessionId.value): boolean {
     const session = sessions.value.find((s) => s.id === id)
     if (!session) return false
-    const list = id === activeSessionId.value ? messages.value : readSessionMessages(id)
+    const run = runs.get(id)
+    const list = id === activeSessionId.value ? messages.value : run ? run.messages : readSessionMessages(id)
     downloadMarkdown(chatFileName(session.title), buildChatMarkdown(session, list))
     return true
   }
@@ -518,6 +600,7 @@ export function useAiChat() {
     sessions,
     sortedSessions,
     activeSessionId,
+    runningIds,
     storageWarning,
     setModel,
     setAsyncMode,
