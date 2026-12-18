@@ -8,7 +8,8 @@ import type { AiChatSession } from '@/composables/useAiChat'
 const props = defineProps<{
   sessions: AiChatSession[]
   activeSessionId: string
-  loading: boolean
+  /** 正在生成回答的会话 id 列表（生成期间仍可切换/新建会话） */
+  runningIds: string[]
 }>()
 
 const emit = defineEmits<{
@@ -80,7 +81,7 @@ async function handleCommand(command: string, session: AiChatSession) {
 
 <template>
   <aside class="ai-sidebar" aria-label="对话列表">
-    <button type="button" class="ai-sidebar__new" :disabled="loading" @click="emit('new')">
+    <button type="button" class="ai-sidebar__new" @click="emit('new')">
       <el-icon :size="15" aria-hidden="true">
         <Plus />
       </el-icon>
@@ -125,13 +126,7 @@ async function handleCommand(command: string, session: AiChatSession) {
           />
         </template>
         <template v-else>
-          <button
-            type="button"
-            class="ai-session__main"
-            :disabled="loading"
-            :title="session.title"
-            @click="emit('switch', session.id)"
-          >
+          <button type="button" class="ai-session__main" :title="session.title" @click="emit('switch', session.id)">
             <el-icon v-if="session.pinned" :size="13" class="ai-session__pin" aria-label="已置顶">
               <Top />
             </el-icon>
@@ -139,13 +134,19 @@ async function handleCommand(command: string, session: AiChatSession) {
               <ChatDotRound />
             </el-icon>
             <span class="ai-session__title">{{ session.title }}</span>
+            <span
+              v-if="runningIds.includes(session.id)"
+              class="ai-session__running"
+              title="正在生成回答"
+              aria-label="正在生成回答"
+            />
           </button>
           <el-dropdown
             trigger="click"
             popper-class="ai-session-popper"
             @command="(cmd: string) => handleCommand(cmd, session)"
           >
-            <button type="button" class="ai-session__more" :disabled="loading" aria-label="对话操作">
+            <button type="button" class="ai-session__more" aria-label="对话操作">
               <el-icon :size="14">
                 <MoreFilled />
               </el-icon>
@@ -153,24 +154,16 @@ async function handleCommand(command: string, session: AiChatSession) {
             <template #dropdown>
               <el-dropdown-menu>
                 <el-dropdown-item command="pin">
-                  <el-icon>
-                    <Top /> </el-icon
-                  >{{ session.pinned ? '取消置顶' : '置顶' }}
+                  <el-icon> <Top /> </el-icon>{{ session.pinned ? '取消置顶' : '置顶' }}
                 </el-dropdown-item>
                 <el-dropdown-item command="rename">
-                  <el-icon>
-                    <EditPen /> </el-icon
-                  >重命名
+                  <el-icon> <EditPen /> </el-icon>重命名
                 </el-dropdown-item>
                 <el-dropdown-item command="export">
-                  <el-icon>
-                    <Download /> </el-icon
-                  >导出记录
+                  <el-icon> <Download /> </el-icon>导出记录
                 </el-dropdown-item>
                 <el-dropdown-item command="delete" divided>
-                  <el-icon>
-                    <Delete /> </el-icon
-                  >删除对话
+                  <el-icon> <Delete /> </el-icon>删除对话
                 </el-dropdown-item>
               </el-dropdown-menu>
             </template>

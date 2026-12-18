@@ -25,6 +25,7 @@ const {
   asyncMode,
   sortedSessions,
   activeSessionId,
+  runningIds,
   storageWarning,
   setModel,
   setAsyncMode,
@@ -54,13 +55,6 @@ let lastFocused: HTMLElement | null = null
 /** 当前会话是否已有对话记录：无记录时展示居中欢迎页，有记录后隐藏推荐问题 */
 const hasConversation = computed(() => messages.value.some((m) => m.role === 'user'))
 const displayMessages = computed(() => (hasConversation.value ? messages.value : []))
-/** 最新一条用户消息 id：仅最新一轮支持编辑重答 */
-const lastUserId = computed(() => {
-  for (let i = messages.value.length - 1; i >= 0; i--) {
-    if (messages.value[i].role === 'user') return messages.value[i].id
-  }
-  return 0
-})
 
 const baseQuestions = [
   '事业单位和国央企有什么区别？',
@@ -138,13 +132,11 @@ function handleClear() {
 // ---------------- 会话侧栏事件 ----------------
 
 function handleNewSession() {
-  if (loading.value) return
   newSession()
   scrollToBottom(true)
 }
 
 function handleSwitchSession(id: string) {
-  if (loading.value) return
   if (id === activeSessionId.value) {
     scrollToBottom(true)
     return
@@ -362,7 +354,7 @@ watch(
       <ChatSidebar
         :sessions="sortedSessions"
         :active-session-id="activeSessionId"
-        :loading="loading"
+        :running-ids="runningIds"
         @new="handleNewSession"
         @switch="handleSwitchSession"
         @rename="handleRename"
@@ -412,7 +404,7 @@ watch(
             :key="message.id"
             :message="message"
             :loading="loading"
-            :can-edit="message.role === 'user' && message.id === lastUserId"
+            :can-edit="message.role === 'user'"
             :current-model-name="currentOption.name"
             :pending-text="pendingText"
             @retry="handleRetry"

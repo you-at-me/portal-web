@@ -240,6 +240,30 @@
   white-space: nowrap;
 }
 
+// 正在生成回答的会话指示点（生成期间仍可切换到其他会话或新建会话）
+.ai-session__running {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  margin-left: auto;
+  border-radius: 50%;
+  background: var(--fire-400);
+  animation: ai-session-pulse 1s ease-in-out infinite;
+}
+
+@keyframes ai-session-pulse {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.8);
+  }
+
+  50% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
 .ai-session__more {
   flex-shrink: 0;
   display: inline-flex;
