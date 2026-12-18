@@ -5,7 +5,7 @@
  * 动效：数字滚动计数、区块滚动显现、Hero 逐级入场、卡片漂浮（均尊重 prefers-reduced-motion）
  */
 import { nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
-import { ArrowRight, Calendar, Bell, ChatDotSquare } from '@element-plus/icons-vue'
+import { ArrowRight, Calendar, Bell, ChatDotSquare, MagicStick } from '@element-plus/icons-vue'
 import SearchBar from '@/components/SearchBar.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import { portalApi } from '@/api/portal'
@@ -26,6 +26,13 @@ let statsAnimated = false
 const scopeCards = [...INFO_TYPES.map((t) => ({ ...t }))]
 
 const capabilityCards = [
+  {
+    icon: MagicStick,
+    title: 'AI Chat',
+    desc: '不止找岗位：求职政策、行业趋势、简历面试、职场常识随时聊；还能检索平台在招职位、看图识别公告截图',
+    link: '/ai-chat',
+    linkText: '开始对话',
+  },
   {
     icon: Calendar,
     title: '截止日历',
@@ -136,7 +143,7 @@ onBeforeUnmount(() => cancelAnimationFrame(statsRaf))
             全国招聘信息，<span class="hero__title-accent">一站聚合</span>
           </h1>
           <p class="hero__subtitle">
-            事业单位 · 国央企 · 公务员考试 · 私企 · 外企，五类信息一站式检索，报名截止随时掌握
+            事业单位 · 国央企 · 公务员考试 · 私企 · 外企，信息一站式检索，报名截止随时掌握
           </p>
           <div class="hero__search">
             <SearchBar size="large" />
@@ -870,7 +877,7 @@ onBeforeUnmount(() => cancelAnimationFrame(statsRaf))
   }
 
   .ability-grid {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(2, 1fr);
   }
 }
 
@@ -886,6 +893,10 @@ onBeforeUnmount(() => cancelAnimationFrame(statsRaf))
 
   .scope-grid {
     grid-template-columns: repeat(5, 1fr);
+  }
+
+  .ability-grid {
+    grid-template-columns: repeat(4, 1fr);
   }
 }
 

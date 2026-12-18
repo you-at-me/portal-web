@@ -18,6 +18,9 @@ const routes: RouteRecordRaw[] = [
     children: [
       { path: '', name: 'home', component: () => import('@/views/home/Index.vue'), meta: { title: '首页' } },
       { path: 'positions', name: 'positions', component: () => import('@/views/positions/Index.vue'), meta: { title: '全部职位' } },
+      { path: 'ai-chat', name: 'ai-chat', component: () => import('@/views/ai/Chat.vue'), meta: { title: 'AI Chat' } },
+      // 旧链接兼容：AI 搜索已升级为 AI Chat
+      { path: 'ai-search', redirect: (to) => ({ path: '/ai-chat', query: to.query }) },
       { path: 'list', name: 'list', component: () => import('@/views/list/Index.vue'), meta: { title: '招聘信息列表' } },
       { path: 'info/:id', name: 'detail', component: () => import('@/views/detail/Index.vue'), meta: { title: '公告详情' } },
       { path: 'calendar', name: 'calendar', component: () => import('@/views/calendar/Index.vue'), meta: { title: '报名截止日历' } },
