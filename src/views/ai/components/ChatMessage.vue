@@ -22,6 +22,7 @@ const emit = defineEmits<{
   (e: 'feedback', id: number, value: 'up' | 'down', reason?: string): void
   (e: 'export-turn', id: number): void
   (e: 'open-feedback'): void
+  (e: 'delete-answer', id: number): void
   (e: 'delete-turn', id: number): void
 }>()
 
@@ -293,10 +294,10 @@ function submitEdit() {
               <button
                 type="button"
                 class="ai-msg__action"
-                title="删除本轮对话"
-                aria-label="删除本轮对话"
+                title="删除本轮回答"
+                aria-label="删除本轮回答"
                 :disabled="loading"
-                @click="emit('delete-turn', message.id)"
+                @click="emit('delete-answer', message.id)"
               >
                 <el-icon :size="15">
                   <Delete />
