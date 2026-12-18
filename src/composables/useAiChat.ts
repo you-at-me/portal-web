@@ -460,6 +460,23 @@ export function useAiChat() {
     return true
   }
 
+  /** 删除本轮对话：移除该消息所属的用户提问与模型回答，不影响同一会话的其他轮次 */
+  function deleteTurn(messageId: number): boolean {
+    if (loading.value) return false
+    const index = messages.value.findIndex((m) => m.id === messageId)
+    if (index < 0) return false
+    let userIndex = index
+    while (userIndex >= 0 && messages.value[userIndex].role !== 'user') userIndex--
+    if (userIndex < 0) return false
+    let end = userIndex + 1
+    while (end < messages.value.length && messages.value[end].role !== 'user') end++
+    messages.value.splice(userIndex, end - userIndex)
+    if (!messages.value.length) messages.value = [greeting()]
+    flushMessages()
+    touchSession()
+    return true
+  }
+
   /** 回答满意度反馈（再次点击同一项取消；点踩可附带原因，后续可上报后端） */
   function setFeedback(messageId: number, value: 'up' | 'down', reason?: string) {
     const message = messages.value.find((m) => m.id === messageId && m.role === 'assistant')
@@ -518,6 +535,7 @@ export function useAiChat() {
     stop,
     regenerate,
     updateUserMessage,
+    deleteTurn,
     setFeedback,
     exportSession,
     exportTurn,
