@@ -37,6 +37,7 @@ const {
   stop,
   regenerate,
   updateUserMessage,
+  deleteTurn,
   setFeedback,
   exportSession,
   exportTurn,
@@ -164,15 +165,16 @@ function handleDelete(id: string) {
   ElMessage.success('对话已删除')
 }
 
-/** 回答操作栏「删除当前会话」：确认后删除当前会话 */
-async function handleDeleteCurrentSession() {
+/** 删除本轮对话：仅移除该条提问及其对应回答，不影响同一会话的其他轮次 */
+async function handleDeleteTurn(id: number) {
+  if (loading.value) return
   try {
-    await ElMessageBox.confirm('删除后当前对话记录不可恢复，确认删除？', '删除当前会话', {
+    await ElMessageBox.confirm('删除后本轮问答记录不可恢复，确认删除？', '删除本轮对话', {
       type: 'warning',
       confirmButtonText: '删除',
       cancelButtonText: '取消',
     })
-    handleDelete(activeSessionId.value)
+    if (deleteTurn(id)) ElMessage.success('本轮对话已删除')
   } catch {
     /* 用户取消删除 */
   }
@@ -402,7 +404,7 @@ watch(
             @feedback="handleFeedback"
             @export-turn="handleExportTurn"
             @open-feedback="openFeedback"
-            @delete-session="handleDeleteCurrentSession"
+            @delete-turn="handleDeleteTurn"
           />
         </div>
 
