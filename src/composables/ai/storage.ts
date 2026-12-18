@@ -50,11 +50,23 @@ export function sanitizeMessages(parsed: unknown): AiChatMessage[] {
   )
 }
 
+/** 旧版固定的开场白消息已不再展示，读取历史会话时自动忽略 */
+const LEGACY_GREETING_PREFIX = '你好，我是职智通 AI Chat。'
+
+function isLegacyGreeting(message: AiChatMessage): boolean {
+  return (
+    message.role === 'assistant' &&
+    !message.meta &&
+    !message.results?.length &&
+    message.content.startsWith(LEGACY_GREETING_PREFIX)
+  )
+}
+
 export function readSessionMessages(id: string): AiChatMessage[] {
   try {
     const raw = localStorage.getItem(sessionKey(id))
     if (!raw) return []
-    return sanitizeMessages(JSON.parse(raw))
+    return sanitizeMessages(JSON.parse(raw)).filter((m) => !isLegacyGreeting(m))
   } catch {
     return []
   }
@@ -120,7 +132,7 @@ export function migrateLegacy(): AiChatSession | null {
   try {
     const raw = localStorage.getItem(LEGACY_MESSAGES_KEY)
     if (!raw) return null
-    const messages = sanitizeMessages(JSON.parse(raw))
+    const messages = sanitizeMessages(JSON.parse(raw)).filter((m) => !isLegacyGreeting(m))
     if (!messages.length) return null
     const id = uid()
     const firstUser = messages.find((m) => m.role === 'user')

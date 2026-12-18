@@ -37,6 +37,7 @@ const {
   stop,
   regenerate,
   updateUserMessage,
+  deleteAnswer,
   deleteTurn,
   setFeedback,
   exportSession,
@@ -165,11 +166,26 @@ function handleDelete(id: string) {
   ElMessage.success('对话已删除')
 }
 
-/** 删除本轮对话：仅移除该条提问及其对应回答，不影响同一会话的其他轮次 */
+/** 删除本轮回答：仅移除模型回答，保留用户提问 */
+async function handleDeleteAnswer(id: number) {
+  if (loading.value) return
+  try {
+    await ElMessageBox.confirm('删除后本轮模型回答不可恢复，确认删除？', '删除本轮回答', {
+      type: 'warning',
+      confirmButtonText: '删除',
+      cancelButtonText: '取消',
+    })
+    if (deleteAnswer(id)) ElMessage.success('本轮回答已删除')
+  } catch {
+    /* 用户取消删除 */
+  }
+}
+
+/** 删除本轮对话：用户显式删除自己的提问时，连同该轮提问与对应回答一并移除 */
 async function handleDeleteTurn(id: number) {
   if (loading.value) return
   try {
-    await ElMessageBox.confirm('删除后本轮问答记录不可恢复，确认删除？', '删除本轮对话', {
+    await ElMessageBox.confirm('删除后本轮提问及对应回答不可恢复，确认删除？', '删除本轮对话', {
       type: 'warning',
       confirmButtonText: '删除',
       cancelButtonText: '取消',
@@ -404,6 +420,7 @@ watch(
             @feedback="handleFeedback"
             @export-turn="handleExportTurn"
             @open-feedback="openFeedback"
+            @delete-answer="handleDeleteAnswer"
             @delete-turn="handleDeleteTurn"
           />
         </div>

@@ -70,23 +70,8 @@ export function useAiChat() {
     [...sessions.value].sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || b.updatedAt - a.updatedAt),
   )
 
-  function greeting(): AiChatMessage {
-    return {
-      id: ++messageSeed,
-      role: 'assistant',
-      content: [
-        '你好，我是职智通 AI Chat。',
-        '我可以帮你：',
-        '- **通用问答**：求职政策、行业趋势、简历与面试建议、职场知识',
-        '- **平台职位**：按城市 / 类型 / 学历检索在招信息，并给出投递建议',
-        '- **图片理解**：切换到 GLM-4.6V-Flash / GLM-5.3-Flash，发送公告截图、证书或简历图片即可识别',
-        '小提示：本地引擎 Jas-1.0-flash 仅检索平台职位；通用问答请使用 GLM 模型。',
-      ].join('\n'),
-    }
-  }
-
-  messages.value = initialMessages.length ? initialMessages : [greeting()]
-  messageSeed = Math.max(...messages.value.map((m) => m.id))
+  messages.value = initialMessages
+  messageSeed = messages.value.length ? Math.max(...messages.value.map((m) => m.id)) : 0
 
   // ---------------- 持久化 ----------------
 
@@ -163,8 +148,8 @@ export function useAiChat() {
     }
     sessions.value = trimSessions([session, ...sessions.value], session.id)
     activeSessionId.value = session.id
-    messages.value = [greeting()]
-    messageSeed = Math.max(...messages.value.map((m) => m.id))
+    messages.value = []
+    messageSeed = 0
     persistSessions(sessions.value)
     persistActiveId(session.id)
     persistMessages(session.id)
@@ -181,8 +166,8 @@ export function useAiChat() {
     activeSessionId.value = id
     persistActiveId(id)
     const stored = readSessionMessages(id)
-    messages.value = stored.length ? stored : [greeting()]
-    messageSeed = Math.max(...messages.value.map((m) => m.id))
+    messages.value = stored
+    messageSeed = stored.length ? Math.max(...stored.map((m) => m.id)) : 0
     if (!stored.length) persistMessages(id)
   }
 
@@ -211,15 +196,15 @@ export function useAiChat() {
       activeSessionId.value = next.id
       persistActiveId(next.id)
       const stored = readSessionMessages(next.id)
-      messages.value = stored.length ? stored : [greeting()]
-      messageSeed = Math.max(...messages.value.map((m) => m.id))
+      messages.value = stored
+      messageSeed = stored.length ? Math.max(...stored.map((m) => m.id)) : 0
       if (!stored.length) persistMessages(next.id)
     }
     persistSessions(sessions.value)
   }
 
   function clearMessages() {
-    messages.value = [greeting()]
+    messages.value = []
     taskStatus.value = ''
     touchSession()
   }
@@ -460,7 +445,18 @@ export function useAiChat() {
     return true
   }
 
-  /** 删除本轮对话：移除该消息所属的用户提问与模型回答，不影响同一会话的其他轮次 */
+  /** 删除模型回答：仅移除该条模型回答，保留用户提问 */
+  function deleteAnswer(messageId: number): boolean {
+    if (loading.value) return false
+    const index = messages.value.findIndex((m) => m.id === messageId && m.role === 'assistant')
+    if (index < 0) return false
+    messages.value.splice(index, 1)
+    flushMessages()
+    touchSession()
+    return true
+  }
+
+  /** 删除本轮对话：用户显式删除自己的提问时，连同该轮提问与对应回答一并移除 */
   function deleteTurn(messageId: number): boolean {
     if (loading.value) return false
     const index = messages.value.findIndex((m) => m.id === messageId)
@@ -471,7 +467,6 @@ export function useAiChat() {
     let end = userIndex + 1
     while (end < messages.value.length && messages.value[end].role !== 'user') end++
     messages.value.splice(userIndex, end - userIndex)
-    if (!messages.value.length) messages.value = [greeting()]
     flushMessages()
     touchSession()
     return true
@@ -535,6 +530,7 @@ export function useAiChat() {
     stop,
     regenerate,
     updateUserMessage,
+    deleteAnswer,
     deleteTurn,
     setFeedback,
     exportSession,
