@@ -16,6 +16,7 @@ dayjs.locale('zh-cn')
 const currentMonth = ref(dayjs().format('YYYY-MM'))
 const dayGroups = ref<CalendarDayGroup[]>([])
 const loading = ref(true)
+const error = ref('')
 const selectedDate = ref<string | null>(null)
 
 // 过滤条件
@@ -66,8 +67,11 @@ const selectedDayInfos = computed(() => (selectedDate.value ? filteredDayMap.val
 
 async function fetchCalendar() {
   loading.value = true
+  error.value = ''
   try {
     dayGroups.value = await portalApi.getCalendar(currentMonth.value)
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : '日历加载失败，请稍后重试'
   } finally {
     loading.value = false
   }
@@ -115,7 +119,13 @@ onMounted(() => {
       </div>
     </div>
 
-    <div class="calendar-layout">
+    <div v-if="error" class="panel" role="alert">
+      <EmptyState :text="error">
+        <el-button type="primary" @click="fetchCalendar">重新加载</el-button>
+      </EmptyState>
+    </div>
+
+    <div v-else class="calendar-layout">
       <!-- 月历 -->
       <section class="panel calendar" aria-label="月历视图">
         <header class="calendar__toolbar">
@@ -399,6 +409,27 @@ onMounted(() => {
   font-size: 13px;
   flex: 1;
   min-width: 0;
+}
+
+@media (max-width: 575px) {
+  .calendar-filters__item {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .calendar-filters__item--region {
+    max-width: none;
+  }
+
+  .calendar__toolbar {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .calendar__month {
+    min-width: 88px;
+    font-size: 16px;
+  }
 }
 
 @media (min-width: 992px) {

@@ -33,3 +33,9 @@ components.d.ts
 
 # test coverage
 coverage/
+
+# local artifacts (截图 / 分享包 / lint 缓存)
+.screenshots/
+.trae-html-share-packages/
+.eslintcache
+

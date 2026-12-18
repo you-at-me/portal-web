@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** 列表页：类型 Tab + 地区联动 + 时间区间 + 学历 + 关键词 + 排序 + 分页（方案 6.2） */
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Refresh } from '@element-plus/icons-vue'
 import InfoCard from '@/components/InfoCard.vue'
@@ -23,15 +23,27 @@ const pageData = ref<PageResult<RecruitmentInfo>>({ list: [], total: 0, pageNo: 
 const hotCities = ref<HotCity[]>([])
 
 // 筛选状态（与 URL query 双向同步，支持分享/回退）
+const SORTS = ['newest', 'hottest', 'deadline']
+
+function queryString(value: unknown): string {
+  return typeof value === 'string' ? value : ''
+}
+
+const initialPublishStart = queryString(route.query.publishStart)
+const initialPublishEnd = queryString(route.query.publishEnd)
+const initialDeadlineStart = queryString(route.query.deadlineStart)
+const initialDeadlineEnd = queryString(route.query.deadlineEnd)
+const initialSort = queryString(route.query.sort)
+
 const filters = reactive({
-  infoType: (route.query.infoType as string) || '',
-  keyword: (route.query.keyword as string) || '',
+  infoType: queryString(route.query.infoType),
+  keyword: queryString(route.query.keyword),
   provinceId: route.query.provinceId ? Number(route.query.provinceId) : null,
   cityId: route.query.cityId ? Number(route.query.cityId) : null,
-  education: '',
-  publishRange: [] as string[],
-  deadlineRange: [] as string[],
-  sort: 'newest',
+  education: queryString(route.query.education),
+  publishRange: initialPublishStart && initialPublishEnd ? [initialPublishStart, initialPublishEnd] : ([] as string[]),
+  deadlineRange: initialDeadlineStart && initialDeadlineEnd ? [initialDeadlineStart, initialDeadlineEnd] : ([] as string[]),
+  sort: SORTS.includes(initialSort) ? initialSort : 'newest',
 })
 
 const pageNo = ref(Number(route.query.pageNo) || 1)
@@ -77,6 +89,12 @@ async function fetchList() {
         keyword: filters.keyword || undefined,
         provinceId: filters.provinceId || undefined,
         cityId: filters.cityId || undefined,
+        education: filters.education || undefined,
+        publishStart: filters.publishRange[0] || undefined,
+        publishEnd: filters.publishRange[1] || undefined,
+        deadlineStart: filters.deadlineRange[0] || undefined,
+        deadlineEnd: filters.deadlineRange[1] || undefined,
+        sort: filters.sort !== 'newest' ? filters.sort : undefined,
         pageNo: pageNo.value > 1 ? pageNo.value : undefined,
       },
     })
@@ -99,6 +117,17 @@ function resetFilters() {
   pageNo.value = 1
 }
 
+/** 同一 tick 内多个筛选变化只触发一次查询，避免重复请求 */
+let fetchScheduled = false
+function scheduleFetch() {
+  if (fetchScheduled) return
+  fetchScheduled = true
+  void nextTick(() => {
+    fetchScheduled = false
+    void fetchList()
+  })
+}
+
 // 任一筛选变化 → 重置到第一页并重新查询
 watch(
   () => [
@@ -113,15 +142,72 @@ watch(
   ],
   () => {
     pageNo.value = 1
-    void fetchList()
+    scheduleFetch()
   },
 )
 
-watch(pageNo, () => void fetchList())
+watch(pageNo, () => scheduleFetch())
 watch(pageSize, () => {
   pageNo.value = 1
-  void fetchList()
+  scheduleFetch()
 })
+
+// 导航栏搜索 / 外链 / 浏览器前进后退：把 URL 条件映射到筛选面板
+watch(
+  () => route.query,
+  (query) => {
+    const infoType = queryString(query.infoType)
+    const keyword = queryString(query.keyword)
+    const provinceId = query.provinceId ? Number(query.provinceId) : null
+    const cityId = query.cityId ? Number(query.cityId) : null
+    const education = queryString(query.education)
+    const publishStart = queryString(query.publishStart)
+    const publishEnd = queryString(query.publishEnd)
+    const publishRange = publishStart && publishEnd ? [publishStart, publishEnd] : []
+    const deadlineStart = queryString(query.deadlineStart)
+    const deadlineEnd = queryString(query.deadlineEnd)
+    const deadlineRange = deadlineStart && deadlineEnd ? [deadlineStart, deadlineEnd] : []
+    const sortRaw = queryString(query.sort)
+    const sort = SORTS.includes(sortRaw) ? sortRaw : 'newest'
+    const nextPageNo = Number(query.pageNo) || 1
+
+    let filtersChanged = false
+    if (infoType !== filters.infoType) {
+      filters.infoType = infoType
+      filtersChanged = true
+    }
+    if (keyword !== filters.keyword) {
+      filters.keyword = keyword
+      filtersChanged = true
+    }
+    if (provinceId !== filters.provinceId) {
+      filters.provinceId = provinceId
+      filtersChanged = true
+    }
+    if (cityId !== filters.cityId) {
+      filters.cityId = cityId
+      filtersChanged = true
+    }
+    if (education !== filters.education) {
+      filters.education = education
+      filtersChanged = true
+    }
+    if (publishRange[0] !== filters.publishRange[0] || publishRange[1] !== filters.publishRange[1]) {
+      filters.publishRange = publishRange
+      filtersChanged = true
+    }
+    if (deadlineRange[0] !== filters.deadlineRange[0] || deadlineRange[1] !== filters.deadlineRange[1]) {
+      filters.deadlineRange = deadlineRange
+      filtersChanged = true
+    }
+    if (sort !== filters.sort) {
+      filters.sort = sort
+      filtersChanged = true
+    }
+    // 条件变化由筛选 watcher 回到第一页；仅翻页变化时同步页码
+    if (!filtersChanged && nextPageNo !== pageNo.value) pageNo.value = nextPageNo
+  },
+)
 
 /** 点击热门城市：再次点击同一城市取消勾选 */
 function toggleHotCity(cityId: number) {
@@ -259,7 +345,18 @@ const activeMobileFilter = ref(false)
         </p>
 
         <div v-if="loadError" role="alert">
-          <EmptyState :text="loadError" />
+          <EmptyState :text="loadError">
+            <el-button type="primary" @click="fetchList">重新加载</el-button>
+          </EmptyState>
+        </div>
+
+        <!-- 首次加载骨架屏，避免空白等待 -->
+        <div v-else-if="loading && !pageData.list.length" class="list-skeleton" aria-hidden="true" aria-busy="true">
+          <div v-for="n in 4" :key="n" class="list-skeleton__card">
+            <span class="skeleton list-skeleton__line list-skeleton__line--title" />
+            <span class="skeleton list-skeleton__line" />
+            <span class="skeleton list-skeleton__line list-skeleton__line--short" />
+          </div>
         </div>
 
         <div v-else v-loading="loading" class="list-main__cards" :class="{ 'is-loading': loading }">
@@ -434,6 +531,37 @@ const activeMobileFilter = ref(false)
 .list-main__pagination {
   justify-content: flex-end;
   margin-top: 12px;
+}
+
+/* 首次加载骨架屏 */
+.list-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.list-skeleton__card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 20px;
+  background: var(--bg-card);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+}
+
+.list-skeleton__line {
+  height: 13px;
+  width: 100%;
+}
+
+.list-skeleton__line--title {
+  height: 18px;
+  width: 62%;
+}
+
+.list-skeleton__line--short {
+  width: 38%;
 }
 
 @media (min-width: 992px) {

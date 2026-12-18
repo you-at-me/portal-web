@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** 详情页：公告全文 + 报名信息 + 收藏 + 纠错反馈 + 相关推荐（方案 6.2） */
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Star, StarFilled, Link, Document } from '@element-plus/icons-vue'
@@ -40,9 +40,33 @@ const registerState = computed(() => {
   return { label: '报名进行中', type: 'success' as const }
 })
 
+const defaultDescription = document.querySelector('meta[name="description"]')?.getAttribute('content') ?? ''
+
+function setMetaDescription(content: string) {
+  const meta = document.querySelector('meta[name="description"]')
+  if (meta) meta.setAttribute('content', content)
+}
+
+/** 详情页动态标题 / 描述：提升分享卡片与搜索收录信息质量 */
+function applyPageMeta(item: RecruitmentInfo) {
+  document.title = `${item.title} - 职智通`
+  const plain = item.content
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 110)
+  const metaParts = [item.companyName, item.positionName, plain].filter(Boolean)
+  setMetaDescription(metaParts.join(' · '))
+}
+
+onBeforeUnmount(() => {
+  if (defaultDescription) setMetaDescription(defaultDescription)
+})
+
 onMounted(async () => {
   try {
     info.value = await portalApi.getInfoById(infoId)
+    applyPageMeta(info.value)
     // 地区树可能未预热（直接访问详情页），加载后供右侧栏展示地区
     void dictStore.ensureRegionTree()
     related.value = await portalApi.getRelated(infoId)
@@ -364,6 +388,17 @@ async function handleFavorite() {
 @media (min-width: 992px) {
   .detail-layout {
     grid-template-columns: 1fr 300px;
+  }
+}
+
+@media (max-width: 575px) {
+  .detail-article__title {
+    font-size: 19px;
+  }
+
+  .detail-facts {
+    grid-template-columns: 1fr;
+    gap: 10px;
   }
 }
 </style>

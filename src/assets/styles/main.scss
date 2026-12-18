@@ -24,7 +24,8 @@
   --primary-light: #fdf0e3;
   --text-primary: #2b241c;
   --text-secondary: #6e6355;
-  --text-tertiary: #a39481;
+  // 较原色加深，保证在暖沙底色上满足 WCAG AA 对比度（≥ 4.5:1）
+  --text-tertiary: #7a6b57;
   --border-color: var(--sand-200);
   --bg-page: var(--sand-50);
   --bg-card: #ffffff;
@@ -189,6 +190,31 @@ ul {
 
   li {
     margin: 4px 0;
+  }
+}
+
+// ---------- 骨架屏（列表 / 日历等加载占位） ----------
+
+.skeleton {
+  background: linear-gradient(90deg, var(--sand-100) 25%, #fbf6ee 37%, var(--sand-100) 63%);
+  background-size: 400% 100%;
+  border-radius: var(--radius-md);
+  animation: skeleton-loading 1.4s ease infinite;
+}
+
+@keyframes skeleton-loading {
+  0% {
+    background-position: 100% 50%;
+  }
+
+  100% {
+    background-position: 0 50%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
   }
 }
 

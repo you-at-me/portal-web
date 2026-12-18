@@ -2,7 +2,7 @@
 /** 页头：火土主题 / 导航 / 紧凑搜索 / 通知铃铛（未读角标）/ 用户菜单 / 移动端抽屉菜单 */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Bell, User, SwitchButton, Star, Setting, Message } from '@element-plus/icons-vue'
+import { Bell, User, SwitchButton, Star, Setting, Message, MagicStick } from '@element-plus/icons-vue'
 import AppLogo from './AppLogo.vue'
 import SearchBar from './SearchBar.vue'
 import { useUserStore } from '@/stores/user'
@@ -16,20 +16,41 @@ const dictStore = useDictStore()
 const mobileMenuOpen = ref(false)
 // 滚动感知：滚过顶栏后加深阴影，增强层叠层次
 const scrolled = ref(false)
+const searchRef = ref<InstanceType<typeof SearchBar>>()
 
 function onScroll() {
   scrolled.value = window.scrollY > 8
 }
 
+/** 全局快捷键：Ctrl / ⌘ + K 聚焦导航栏搜索框 */
+function onGlobalKeydown(event: KeyboardEvent) {
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+    event.preventDefault()
+    searchRef.value?.focus()
+  }
+}
+
+/** 地区树预热延后到空闲时机，避免拖慢首屏渲染 */
+function scheduleRegionPreload() {
+  const run = () => void dictStore.ensureRegionTree()
+  const idle = window as Window & {
+    requestIdleCallback?: (callback: () => void, options?: { timeout: number }) => number
+  }
+  if (idle.requestIdleCallback) idle.requestIdleCallback(run, { timeout: 3000 })
+  else window.setTimeout(run, 1200)
+}
+
 onMounted(() => {
   window.addEventListener('scroll', onScroll, { passive: true })
+  window.addEventListener('keydown', onGlobalKeydown)
   onScroll()
-  // 预热地区树：列表卡片需要解析地区名称
-  void dictStore.ensureRegionTree()
+  // 预热地区树：列表卡片需要解析地区名称（空闲时执行）
+  scheduleRegionPreload()
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('scroll', onScroll)
+  window.removeEventListener('keydown', onGlobalKeydown)
 })
 
 const navItems = [
@@ -39,9 +60,13 @@ const navItems = [
   { path: '/calendar', label: '截止日历' },
 ]
 
+/** AI Chat 独立入口：靠右展示（不参与常规导航顺序） */
+const aiNavItem = { path: '/ai-chat', label: 'AI Chat' }
+
 const activePath = computed(() => {
   if (route.path === '/') return '/'
   if (route.path.startsWith('/positions')) return '/positions'
+  if (route.path.startsWith('/ai-chat') || route.path.startsWith('/ai-search')) return '/ai-chat'
   if (route.path.startsWith('/info') || route.path.startsWith('/list')) return '/list'
   if (route.path.startsWith('/calendar')) return '/calendar'
   return ''
@@ -61,6 +86,14 @@ async function handleLogout() {
   mobileMenuOpen.value = false
   router.push('/')
 }
+
+/** 已在 AI Chat 时再次点击入口：不重复跳转，直接定位到最新记录 */
+function handleAiEntry() {
+  mobileMenuOpen.value = false
+  if (route.path.startsWith('/ai-chat')) {
+    window.dispatchEvent(new Event('portal:ai-chat-bottom'))
+  }
+}
 </script>
 
 <template>
@@ -74,16 +107,37 @@ async function handleLogout() {
       <nav class="app-header__nav" aria-label="主导航">
         <ul>
           <li v-for="item in navItems" :key="item.path">
-            <RouterLink :to="item.path" :class="{ 'is-active': activePath === item.path }" :aria-current="activePath === item.path ? 'page' : undefined">
+            <RouterLink
+              :to="item.path"
+              :class="{ 'is-active': activePath === item.path }"
+              :aria-current="activePath === item.path ? 'page' : undefined"
+            >
               {{ item.label }}
             </RouterLink>
           </li>
         </ul>
       </nav>
 
-      <div class="app-header__search">
-        <SearchBar placeholder="搜索公告关键词" />
+      <!-- 弹性占位：常规导航靠左，搜索 / AI Chat / 用户操作靠右 -->
+      <div class="app-header__spacer" aria-hidden="true" />
+
+      <div class="app-header__search" title="按 Ctrl / ⌘ + K 快速搜索">
+        <SearchBar ref="searchRef" placeholder="搜索公告关键词" ai />
       </div>
+
+      <!-- AI Chat：独立靠右的 AI 渐变入口 -->
+      <RouterLink
+        :to="aiNavItem.path"
+        class="app-header__ai-tab"
+        :class="{ 'is-active': activePath === aiNavItem.path }"
+        :aria-current="activePath === aiNavItem.path ? 'page' : undefined"
+        @click="handleAiEntry"
+      >
+        <el-icon :size="14" class="app-header__ai-icon" aria-hidden="true">
+          <MagicStick />
+        </el-icon>
+        <span class="app-header__ai-label">{{ aiNavItem.label }}</span>
+      </RouterLink>
 
       <div class="app-header__actions">
         <template v-if="userStore.isLoggedIn">
@@ -143,6 +197,11 @@ async function handleLogout() {
         <ul>
           <li v-for="item in navItems" :key="item.path">
             <RouterLink :to="item.path" @click="mobileMenuOpen = false">{{ item.label }}</RouterLink>
+          </li>
+          <li>
+            <RouterLink :to="aiNavItem.path" class="is-ai" @click="handleAiEntry">
+              {{ aiNavItem.label }}
+            </RouterLink>
           </li>
           <li v-if="userStore.isLoggedIn">
             <RouterLink to="/user/favorites" @click="mobileMenuOpen = false">我的收藏</RouterLink>
@@ -227,7 +286,9 @@ async function handleLogout() {
 }
 
 .app-header__nav a {
-  display: block;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   padding: 8px 14px;
   color: var(--text-secondary);
   font-size: 15px;
@@ -246,8 +307,70 @@ async function handleLogout() {
   font-weight: 600;
 }
 
-.app-header__search {
+/* AI Chat：独立靠右的 AI 渐变 Tab */
+.app-header__ai-tab {
+  position: relative;
+  overflow: hidden;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 8px 16px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--fire-600);
+  background: linear-gradient(120deg, #fff3e6 0%, #ffe2c8 55%, #ffd1ad 100%);
+  border: 1px solid rgb(234 129 56 / 0.3);
+  border-radius: 999px;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.7);
+  transition: color 0.2s, background 0.2s, box-shadow 0.2s;
+}
+
+/* 扫光效果：AI 质感 */
+.app-header__ai-tab::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: linear-gradient(110deg, transparent 25%, rgb(255 255 255 / 0.75) 50%, transparent 75%);
+  transform: translateX(-130%);
+  transition: transform 0.7s var(--ease-out);
+  pointer-events: none;
+}
+
+.app-header__ai-tab:hover::after {
+  transform: translateX(130%);
+}
+
+.app-header__ai-tab:hover {
+  color: var(--fire-600);
+  background: linear-gradient(120deg, #fff3e6 0%, #ffdcc0 55%, #ffc8a1 100%);
+}
+
+.app-header__ai-tab.is-active {
+  color: #fff;
+  background: linear-gradient(120deg, var(--fire-400) 0%, var(--fire-600) 100%);
+  border-color: transparent;
+  box-shadow: 0 2px 10px rgb(194 65 12 / 0.28);
+}
+
+.app-header__ai-icon,
+.app-header__ai-label {
+  position: relative;
+  z-index: 1;
+}
+
+.app-header__ai-icon {
+  flex-shrink: 0;
+}
+
+.app-header__spacer {
   flex: 1;
+  min-width: 12px;
+}
+
+.app-header__search {
+  flex: 0 1 320px;
   max-width: 320px;
 }
 
@@ -255,7 +378,6 @@ async function handleLogout() {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin-left: auto;
   flex-shrink: 0;
 }
 
@@ -337,6 +459,12 @@ async function handleLogout() {
 .app-header__mobile a:hover {
   background: var(--sand-100);
   color: var(--fire-600);
+}
+
+.app-header__mobile a.is-ai {
+  color: var(--fire-600);
+  font-weight: 600;
+  background: linear-gradient(120deg, #fff3e6 0%, #ffe2c8 100%);
 }
 
 /* 基础响应式：≥768px 栅格折叠 */
